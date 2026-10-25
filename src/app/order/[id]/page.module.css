@@ -355,23 +355,3 @@
     padding: 0 32px 130px 32px;
   }
 }
-
-@media (prefers-color-scheme: dark) {
-  .circlePending,
-  .itemImageWrapper {
-    background-color: var(--background);
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-  .circleActive {
-    background-color: var(--background);
-  }
-  .line {
-    background-color: rgba(var(--white-rgb), 0.05);
-  }
-  .linePending {
-    background-color: rgba(var(--white-rgb), 0.05);
-  }
-  .card {
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-}

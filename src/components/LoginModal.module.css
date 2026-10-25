@@ -314,33 +314,3 @@
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
 }
-
-/* Dark mode configurations */
-@media (prefers-color-scheme: dark) {
-  .modalCard {
-    background-color: #121214;
-    border-color: rgba(var(--white-rgb), 0.05);
-  }
-  .closeBtn {
-    background-color: #1e1e22;
-  }
-  .closeBtn:hover {
-    background-color: rgba(var(--white-rgb), 0.05);
-  }
-  .countryCode {
-    background-color: #1e1e22;
-    border-color: rgba(var(--white-rgb), 0.05);
-  }
-  .inputField {
-    background-color: #1e1e22;
-    border-color: rgba(var(--white-rgb), 0.05);
-  }
-  .otpInput {
-    background-color: #1e1e22;
-    border-color: rgba(var(--white-rgb), 0.05);
-  }
-  .submitBtn {
-    background-color: var(--white);
-    color: var(--black);
-  }
-}

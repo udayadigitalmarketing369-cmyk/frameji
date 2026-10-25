@@ -578,22 +578,3 @@
     display: none;
   }
 }
-
-@media (prefers-color-scheme: dark) {
-  .closeButton,
-  .removeButton,
-  .qtyBtn {
-    background-color: var(--card-bg);
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-  .closeIcon {
-    color: var(--text-primary);
-  }
-  .manageAddressBtnInline {
-    background-color: var(--background) !important;
-    border-color: rgba(var(--white-rgb), 0.08) !important;
-  }
-  .manageAddressBtnInline:hover {
-    background-color: rgba(var(--white-rgb), 0.03) !important;
-  }
-}

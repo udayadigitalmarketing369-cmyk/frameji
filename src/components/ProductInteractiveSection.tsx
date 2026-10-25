@@ -17,13 +17,10 @@ interface ProductInteractiveSectionProps {
 export default function ProductInteractiveSection({ product }: ProductInteractiveSectionProps) {
   const { cartItems, updateQuantity } = useCart();
   
-  console.log("Cart Items in Product Page:", cartItems);
-  console.log("Current Product ID:", product.id);
 
   const addedVariantsInCart = cartItems.filter(
     (item) => item.productId === product.id || item.name === product.name
   );
-  console.log("Filtered added variants:", addedVariantsInCart);
 
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
   const [activeImage, setActiveImage] = useState<string>(product.image);
@@ -33,12 +30,15 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
 
   // Initialize selected options based on variants
   useEffect(() => {
+    if (product.image) {
+      setActiveImage(product.image);
+    }
     if (product.variants && product.variants.length > 0) {
       // Find the first variant that has sizes or colors
       const firstVariant = product.variants[0];
       setSelectedVariant(firstVariant);
       setDisplayPrice(firstVariant.price);
-      if (firstVariant.image) {
+      if (!product.image && firstVariant.image) {
         setActiveImage(firstVariant.image);
       }
 
@@ -119,7 +119,12 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
           {product.limited && (
             <span className={layoutStyles.limitedBadge}>LIMITED</span>
           )}
-          <FavoriteButton isLiked={product.isLiked} />
+          <FavoriteButton
+            isLiked={product.isLiked}
+            productId={product.id}
+            variantId={selectedVariant?.id}
+            productName={product.name}
+          />
         </div>
 
         {/* Thumbnail Image Gallery */}
@@ -165,22 +170,24 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
 
         <p className={layoutStyles.description}>{product.description}</p>
 
-        <div className={layoutStyles.ratingRow}>
-          <div className={layoutStyles.stars}>
-            {[...Array(5)].map((_, i) => (
-              <Star
-                key={i}
-                size={15}
-                fill={i < fullStarsCount ? "#ffcc00" : "none"}
-                stroke={i < fullStarsCount ? "#ffcc00" : "#d1d1d6"}
-                strokeWidth={2.5}
-              />
-            ))}
+        {product.rating > 0 && (
+          <div className={layoutStyles.ratingRow}>
+            <div className={layoutStyles.stars}>
+              {[...Array(5)].map((_, i) => (
+                <Star
+                  key={i}
+                  size={15}
+                  fill={i < fullStarsCount ? "#ffcc00" : "none"}
+                  stroke={i < fullStarsCount ? "#ffcc00" : "#d1d1d6"}
+                  strokeWidth={2.5}
+                />
+              ))}
+            </div>
+            <span className={layoutStyles.ratingText}>
+              {product.rating} ({product.reviewsCount} reviews)
+            </span>
           </div>
-          <span className={layoutStyles.ratingText}>
-            {product.rating} ({product.reviewsCount} reviews)
-          </span>
-        </div>
+        )}
 
         {/* Dynamic Selectors Row */}
         <div className={layoutStyles.optionsRow}>

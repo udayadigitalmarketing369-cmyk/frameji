@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       orderId: order.id,
       orderNumber: order.number,
       total: order.total?.gross?.amount || 0,
-      currency: order.total?.gross?.currency || "USD"
+      currency: order.total?.gross?.currency || "INR"
     });
   } catch (error: any) {
     console.error("API /api/checkout/complete error:", error);

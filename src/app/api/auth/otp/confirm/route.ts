@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const cookieStore = await cookies();
     
     if (result.token) {
-      cookieStore.set("saleor_auth_token", result.token, {
+      cookieStore.set("saleor_auth_access_token", result.token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         maxAge: 60 * 60 * 24 * 7, // 7 days
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     }
 
     if (result.refreshToken) {
-      cookieStore.set("saleor_refresh_token", result.refreshToken, {
+      cookieStore.set("saleor_auth_refresh_token", result.refreshToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         maxAge: 60 * 60 * 24 * 30, // 30 days
@@ -37,7 +37,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      user: result.user
+      user: result.user,
+      token: result.token
     });
   } catch (error: any) {
     console.error("API /api/auth/otp/confirm error:", error);

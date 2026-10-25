@@ -5,10 +5,13 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { X, Plus, Minus } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { useToast } from "@/context/ToastContext";
+import { CURRENCY_SYMBOL } from "@/utils/currency";
 import styles from "./CartSidebar.module.css";
 
 export default function CartSidebar() {
   const router = useRouter();
+  const { showToast } = useToast();
   const {
     cartItems,
     isSidebarOpen,
@@ -35,9 +38,13 @@ export default function CartSidebar() {
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!promoCode.trim()) {
+      showToast("Please enter a coupon code.", "warning");
+      return;
+    }
     const success = await applyCoupon(promoCode);
     if (success) {
-      alert(`Promo code ${promoCode.toUpperCase()} applied!`);
+      showToast(`Promo code ${promoCode.toUpperCase()} applied!`, "success");
     }
   };
 
@@ -261,27 +268,34 @@ export default function CartSidebar() {
               <div className={styles.pricingSummary}>
                  <div className={styles.summaryRow}>
                    <span>Sub total:</span>
-                   <span>${subtotal.toFixed(2)}</span>
+                   <span>{CURRENCY_SYMBOL}{subtotal.toFixed(2)}</span>
                  </div>
                  {appliedCoupon && (
                    <div className={styles.summaryRow}>
                      <span>Discount ({appliedCoupon}):</span>
-                     <span>-${discountAmount.toFixed(2)}</span>
+                     <span>-{CURRENCY_SYMBOL}{discountAmount.toFixed(2)}</span>
                    </div>
                  )}
                 <div className={styles.summaryRow}>
                   <span>Shipping:</span>
-                  <span>${shippingCost.toFixed(2)}</span>
+                  <span>{CURRENCY_SYMBOL}{shippingCost.toFixed(2)}</span>
                 </div>
                 <div className={`${styles.summaryRow} ${styles.totalRow}`}>
                   <span>Total:</span>
-                  <span>${totalAmount.toFixed(2)}</span>
+                  <span>{CURRENCY_SYMBOL}{totalAmount.toFixed(2)}</span>
                 </div>
               </div>
 
               {/* Checkout Button */}
               <div className={styles.checkoutAction}>
-                <button className={styles.checkoutBtn} type="button">
+                <button
+                  className={styles.checkoutBtn}
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    router.push("/cart");
+                  }}
+                >
                   Proceed to checkout
                 </button>
               </div>

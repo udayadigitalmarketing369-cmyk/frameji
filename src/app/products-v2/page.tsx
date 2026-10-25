@@ -6,24 +6,16 @@ import ProductDetailsHeader from "@/components/ProductDetailsHeader";
 import ProductCard from "@/components/ProductCard";
 import BottomNav from "@/components/BottomNav";
 import { Product } from "@/data/products";
+import { getProducts, getCategories } from "@/services/saleor";
 import { Search, SlidersHorizontal, X, Loader2 } from "lucide-react";
+import { CURRENCY_SYMBOL } from "@/utils/currency";
 import styles from "./page.module.css";
-
-const DEFAULT_CATEGORIES = [
-  { id: "all", name: "All", emoji: "🛍️" },
-  { id: "honey", name: "Honey", emoji: "🍯" },
-  { id: "dry-fish", name: "Dry Fish", emoji: "🐟" },
-  { id: "meat", name: "Dry Meat", emoji: "🥩" },
-  { id: "traditional", name: "Traditional", emoji: "🌿" },
-];
-
-const SIZES = ["All", "100g", "250g", "500g", "1kg"];
 
 const PRICE_RANGES = [
   { id: "all", label: "All Prices" },
-  { id: "under-50", label: "Under $50" },
-  { id: "50-100", label: "$50 - $100" },
-  { id: "over-100", label: "Over $100" },
+  { id: "under-10", label: `Under ${CURRENCY_SYMBOL}10` },
+  { id: "10-20", label: `${CURRENCY_SYMBOL}10 - ${CURRENCY_SYMBOL}20` },
+  { id: "over-20", label: `Over ${CURRENCY_SYMBOL}20` },
 ];
 
 export default function ProductsV2Page() {
@@ -31,10 +23,14 @@ export default function ProductsV2Page() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedSize, setSelectedSize] = useState("All");
   const [selectedPriceRange, setSelectedPriceRange] = useState("all");
+  const [minPrice, setMinPrice] = useState<number>(0);
+  const [maxPrice, setMaxPrice] = useState<number>(50);
+  const [maxCatalogPrice, setMaxCatalogPrice] = useState<number>(50);
   const [showFilterPanel, setShowFilterPanel] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState<{ id: string; name: string; emoji: string }[]>([]);
+  const [sizes, setSizes] = useState<string[]>(["All"]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -45,50 +41,83 @@ export default function ProductsV2Page() {
       }
     }
 
-    fetch("/api/products")
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setProducts(data);
-        }
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Failed to fetch products client-side:", err);
-        setLoading(false);
-      });
+    async function loadData() {
+      try {
+        const [fetchedProducts, fetchedCategories] = await Promise.all([
+          getProducts(50),
+          getCategories(50),
+        ]);
+        setProducts(fetchedProducts);
 
-    fetch("/api/categories")
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          const mapped = data.map((c) => ({
-            id: c.slug,
-            name: c.name,
-            emoji: c.emoji
-          }));
+        // Calculate max price from products
+        if (fetchedProducts.length > 0) {
+          const highestPrice = Math.max(...fetchedProducts.map((p) => p.numericPrice));
+          const ceiling = Math.ceil(highestPrice || 50);
+          setMaxCatalogPrice(ceiling);
+          setMaxPrice(ceiling);
+        }
+
+        // Derive dynamic categories from API
+        if (fetchedCategories && fetchedCategories.length > 0) {
           setCategories([
             { id: "all", name: "All", emoji: "🛍️" },
-            ...mapped
+            ...fetchedCategories.map((c) => ({
+              id: c.slug,
+              name: c.name,
+              emoji: c.emoji || "🛍️",
+            })),
           ]);
         }
-      })
-      .catch((err) => console.error("Failed to fetch categories:", err));
+
+        // Derive dynamic sizes/packSizes from fetched API products
+        const uniqueSizes = Array.from(
+          new Set(fetchedProducts.flatMap((p) => p.sizes || []))
+        ).filter(Boolean);
+        setSizes(["All", ...uniqueSizes]);
+      } catch (err) {
+        console.error("Failed to load products/categories in ProductsV2:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadData();
   }, []);
+
+  const handlePricePreset = (presetId: string) => {
+    setSelectedPriceRange(presetId);
+    if (presetId === "all") {
+      setMinPrice(0);
+      setMaxPrice(maxCatalogPrice);
+    } else if (presetId === "under-10") {
+      setMinPrice(0);
+      setMaxPrice(10);
+    } else if (presetId === "10-20") {
+      setMinPrice(10);
+      setMaxPrice(20);
+    } else if (presetId === "over-20") {
+      setMinPrice(20);
+      setMaxPrice(maxCatalogPrice);
+    }
+  };
+
+  const handleMinPriceChange = (val: number) => {
+    const clamped = Math.max(0, Math.min(val, maxPrice));
+    setMinPrice(clamped);
+    setSelectedPriceRange("custom");
+  };
+
+  const handleMaxPriceChange = (val: number) => {
+    const clamped = Math.max(minPrice, Math.min(val, maxCatalogPrice));
+    setMaxPrice(clamped);
+    setSelectedPriceRange("custom");
+  };
 
   const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = selectedCategory === "all" || product.category === selectedCategory;
     const matchesSize = selectedSize === "All" || product.sizes.includes(selectedSize);
-    
-    let matchesPrice = true;
-    if (selectedPriceRange === "under-50") {
-      matchesPrice = product.numericPrice < 50;
-    } else if (selectedPriceRange === "50-100") {
-      matchesPrice = product.numericPrice >= 50 && product.numericPrice <= 100;
-    } else if (selectedPriceRange === "over-100") {
-      matchesPrice = product.numericPrice > 100;
-    }
+    const matchesPrice = product.numericPrice >= minPrice && product.numericPrice <= maxPrice;
 
     return matchesSearch && matchesCategory && matchesSize && matchesPrice;
   });
@@ -98,6 +127,8 @@ export default function ProductsV2Page() {
     setSelectedCategory("all");
     setSelectedSize("All");
     setSelectedPriceRange("all");
+    setMinPrice(0);
+    setMaxPrice(maxCatalogPrice);
   };
 
   return (
@@ -151,7 +182,7 @@ export default function ProductsV2Page() {
             <div className={styles.filterSection}>
               <h4 className={styles.filterLabel}>Size</h4>
               <div className={styles.sizesRow}>
-                {SIZES.map((sz) => (
+                {sizes.map((sz) => (
                   <button
                     key={sz}
                     onClick={() => setSelectedSize(sz)}
@@ -167,11 +198,13 @@ export default function ProductsV2Page() {
             {/* Price filters */}
             <div className={styles.filterSection}>
               <h4 className={styles.filterLabel}>Price Range</h4>
+              
+              {/* Presets */}
               <div className={styles.priceRow}>
                 {PRICE_RANGES.map((pr) => (
                   <button
                     key={pr.id}
-                    onClick={() => setSelectedPriceRange(pr.id)}
+                    onClick={() => handlePricePreset(pr.id)}
                     className={`${styles.priceBtn} ${selectedPriceRange === pr.id ? styles.priceActive : styles.priceInactive}`}
                     type="button"
                   >
@@ -179,10 +212,88 @@ export default function ProductsV2Page() {
                   </button>
                 ))}
               </div>
+
+              {/* From & To Numeric Inputs + Dual Sliders */}
+              <div className={styles.priceRangeContainer}>
+                {/* Numeric Inputs */}
+                <div className={styles.priceInputsRow}>
+                  <div className={styles.priceInputGroup}>
+                    <label className={styles.priceInputLabel}>From</label>
+                    <div className={styles.priceInputWrapper}>
+                      <span className={styles.currencySymbol}>{CURRENCY_SYMBOL}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={maxPrice}
+                        step={0.5}
+                        value={minPrice}
+                        onChange={(e) => handleMinPriceChange(parseFloat(e.target.value) || 0)}
+                        className={styles.priceNumberInput}
+                      />
+                    </div>
+                  </div>
+
+                  <span className={styles.priceDash}>–</span>
+
+                  <div className={styles.priceInputGroup}>
+                    <label className={styles.priceInputLabel}>To</label>
+                    <div className={styles.priceInputWrapper}>
+                      <span className={styles.currencySymbol}>{CURRENCY_SYMBOL}</span>
+                      <input
+                        type="number"
+                        min={minPrice}
+                        max={maxCatalogPrice}
+                        step={0.5}
+                        value={maxPrice}
+                        onChange={(e) => handleMaxPriceChange(parseFloat(e.target.value) || 0)}
+                        className={styles.priceNumberInput}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Single Slider with Two Points */}
+                <div className={styles.dualSliderWrapper}>
+                  <div className={styles.dualSliderTrackContainer}>
+                    <div className={styles.dualSliderTrack} />
+                    <div
+                      className={styles.dualSliderRange}
+                      style={{
+                        left: `${(minPrice / (maxCatalogPrice || 1)) * 100}%`,
+                        width: `${(((maxPrice - minPrice)) / (maxCatalogPrice || 1)) * 100}%`,
+                      }}
+                    />
+                    <input
+                      type="range"
+                      min={0}
+                      max={maxCatalogPrice}
+                      step={0.5}
+                      value={minPrice}
+                      onChange={(e) => handleMinPriceChange(parseFloat(e.target.value))}
+                      className={styles.dualRangeInput}
+                      style={{ zIndex: minPrice > maxCatalogPrice - 10 ? 5 : 3 }}
+                    />
+                    <input
+                      type="range"
+                      min={0}
+                      max={maxCatalogPrice}
+                      step={0.5}
+                      value={maxPrice}
+                      onChange={(e) => handleMaxPriceChange(parseFloat(e.target.value))}
+                      className={styles.dualRangeInput}
+                      style={{ zIndex: 4 }}
+                    />
+                  </div>
+                  <div className={styles.sliderReadoutRow}>
+                    <span>Min: <strong>{CURRENCY_SYMBOL}{minPrice.toFixed(2)}</strong></span>
+                    <span>Max: <strong>{CURRENCY_SYMBOL}{maxPrice.toFixed(2)}</strong></span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Reset Action */}
-            {(selectedCategory !== "all" || selectedSize !== "All" || selectedPriceRange !== "all" || searchQuery !== "") && (
+            {(selectedCategory !== "all" || selectedSize !== "All" || selectedPriceRange !== "all" || searchQuery !== "" || minPrice > 0 || maxPrice < maxCatalogPrice) && (
               <button onClick={resetFilters} className={styles.resetButton} type="button">
                 Clear Filters <X size={12} strokeWidth={3} style={{ marginLeft: 6 }} />
               </button>

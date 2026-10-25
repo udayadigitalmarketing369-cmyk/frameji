@@ -6,6 +6,8 @@ import Image from "next/image";
 import MobileContainer from "@/components/MobileContainer";
 import BottomNav from "@/components/BottomNav";
 import { ChevronLeft, ShoppingBag } from "lucide-react";
+import { useToast } from "@/context/ToastContext";
+import { CURRENCY_SYMBOL } from "@/utils/currency";
 import styles from "./page.module.css";
 
 interface OrderItem {
@@ -28,6 +30,7 @@ interface OrderData {
 
 export default function MyOrdersPage() {
   const router = useRouter();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<"Active" | "Completed" | "Cancelled">("Active");
   const [orders, setOrders] = useState<OrderData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,55 +38,105 @@ export default function MyOrdersPage() {
   useEffect(() => {
     async function fetchOrders() {
       try {
-        const res = await fetch("/api/orders");
-        const data = await res.json();
-        if (data.success && data.orders) {
-          // Map Saleor orders list into storefront OrderData interface
-          const mappedOrders = data.orders.map((order: any): OrderData => {
-            const dateStr = new Date(order.created).toLocaleDateString("en-US", {
-              month: "long",
-              day: "2-digit",
-              year: "numeric",
-            });
+        const token = typeof window !== "undefined" ? localStorage.getItem("saleor_auth_access_token") : null;
+        if (!token) {
+          setLoading(false);
+          return;
+        }
 
-            // Map Saleor statuses: UNFULFILLED -> In Transit, FULFILLED -> Delivered, CANCELED -> Cancelled
-            let status: "In Transit" | "Delivered" | "Cancelled" = "In Transit";
-            let statusMessage = "Order is processing and preparing for shipping";
-            let actionText = "Track Order";
-
-            if (order.status === "FULFILLED") {
-              status = "Delivered";
-              statusMessage = "Order successfully delivered to destination";
-              actionText = "Write Review";
-            } else if (order.status === "CANCELED") {
-              status = "Cancelled";
-              statusMessage = "Order was cancelled";
-              actionText = "Contact Support";
+        const graphqlUrl = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
+        const tenantId = process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
+        const query = `
+          query GetUserOrders {
+            me {
+              orders(first: 50) {
+                edges {
+                  node {
+                    id
+                    created
+                    status
+                    total {
+                      gross {
+                        amount
+                      }
+                    }
+                    lines {
+                      productName
+                      variantName
+                      quantity
+                      thumbnail {
+                        url
+                      }
+                      unitPrice {
+                        gross {
+                          amount
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
+          }
+        `;
 
-            const items = (order.lines || []).map((line: any): OrderItem => ({
-              name: line.productName || "Product Item",
-              price: `$${(line.unitPrice?.gross?.amount || 0).toFixed(2)}`,
-              image: line.thumbnail?.url || "/images/placeholder.png",
-              size: line.variantName || "Standard",
-              quantity: line.quantity || 1
-            }));
+        const res = await fetch(graphqlUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Tenant-ID": tenantId,
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify({ query })
+        });
+        const resData = await res.json();
+        const edges = resData?.data?.me?.orders?.edges || [];
+        const ordersList = edges.map((e: any) => e.node);
 
-            const total = `$${(order.total?.gross?.amount || 0).toFixed(2)}`;
-
-            return {
-              id: order.id,
-              date: dateStr,
-              status,
-              total,
-              items,
-              statusMessage,
-              actionText
-            };
+        const mappedOrders = ordersList.map((order: any): OrderData => {
+          const dateStr = new Date(order.created).toLocaleDateString("en-US", {
+            month: "long",
+            day: "2-digit",
+            year: "numeric",
           });
 
-          setOrders(mappedOrders);
-        }
+          // Map Saleor statuses: UNFULFILLED -> In Transit, FULFILLED -> Delivered, CANCELED -> Cancelled
+          let status: "In Transit" | "Delivered" | "Cancelled" = "In Transit";
+          let statusMessage = "Order is processing and preparing for shipping";
+          let actionText = "Track Order";
+
+          if (order.status === "FULFILLED") {
+            status = "Delivered";
+            statusMessage = "Order successfully delivered to destination";
+            actionText = "Write Review";
+          } else if (order.status === "CANCELED") {
+            status = "Cancelled";
+            statusMessage = "Order was cancelled";
+            actionText = "Contact Support";
+          }
+
+          const items = (order.lines || []).map((line: any): OrderItem => ({
+            name: line.productName || "Product Item",
+            price: `${CURRENCY_SYMBOL}${(line.unitPrice?.gross?.amount || 0).toFixed(2)}`,
+            image: line.thumbnail?.url || "",
+            size: line.variantName || "Standard",
+            quantity: line.quantity || 1
+          }));
+
+          const total = `${CURRENCY_SYMBOL}${(order.total?.gross?.amount || 0).toFixed(2)}`;
+
+          return {
+            id: order.id,
+            date: dateStr,
+            status,
+            total,
+            items,
+            statusMessage,
+            actionText
+          };
+        });
+
+        setOrders(mappedOrders);
       } catch (error) {
         console.error("Failed to load orders:", error);
       } finally {
@@ -156,7 +209,7 @@ export default function MyOrdersPage() {
                 onClick={() => router.push(`/order/${order.id}`)}
                 style={{ cursor: "pointer" }}
               >
-                
+
                 {/* Header Information */}
                 <div className={styles.cardHeader}>
                   <div className={styles.headerLeft}>
@@ -230,7 +283,7 @@ export default function MyOrdersPage() {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      alert(`${order.actionText} clicked for order.`);
+                      showToast(`${order.actionText} requested for Order #${order.id.slice(0, 8)}`, "info");
                     }}
                     className={styles.actionBtn}
                     type="button"

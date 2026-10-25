@@ -230,36 +230,7 @@
   .mainContent {
     padding: 0 32px 130px 32px;
   }
-}
-
-@media (prefers-color-scheme: dark) {
-  .avatarContainer {
-    border-color: var(--card-bg);
-  }
-  .iconWrapper {
-    background-color: var(--background);
-    box-shadow: 0 2px 6px rgba(var(--black-rgb), 0.15);
-  }
-  .userCard,
-  .statBox,
-  .menuItem {
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-  .loggedOutCard {
-    border-color: rgba(var(--white-rgb), 0.03) !important;
-    background-color: #121214 !important;
-  }
-  .loggedOutIconCircle {
-    background-color: #1e1e22 !important;
-    border-color: rgba(var(--white-rgb), 0.05) !important;
-  }
-  .loginBtn {
-    background-color: var(--white) !important;
-    color: var(--black) !important;
-  }
-}
-
-.loggedOutCard {
+}.loggedOutCard {
   background-color: var(--card-bg);
   border: 1px solid rgba(var(--black-rgb), 0.02);
   border-radius: 24px;

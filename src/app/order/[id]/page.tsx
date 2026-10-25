@@ -6,6 +6,8 @@ import Image from "next/image";
 import MobileContainer from "@/components/MobileContainer";
 import BottomNav from "@/components/BottomNav";
 import { ChevronLeft, HelpCircle, Check, MapPin, CreditCard } from "lucide-react";
+import { useToast } from "@/context/ToastContext";
+import { CURRENCY_SYMBOL } from "@/utils/currency";
 import styles from "./page.module.css";
 
 interface OrderItem {
@@ -49,6 +51,7 @@ interface PageProps {
 
 export default function OrderDetailsPage({ params }: PageProps) {
   const router = useRouter();
+  const { showToast } = useToast();
   const resolvedParams = React.use(params);
   const orderId = resolvedParams.id;
 
@@ -58,11 +61,68 @@ export default function OrderDetailsPage({ params }: PageProps) {
   useEffect(() => {
     async function fetchOrderDetails() {
       try {
-        const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`);
-        const data = await res.json();
-        if (data.success && data.order) {
-          const rawOrder = data.order;
-          
+        const token = typeof window !== "undefined" ? localStorage.getItem("saleor_auth_access_token") : null;
+        if (!token) {
+          setLoading(false);
+          return;
+        }
+
+        const graphqlUrl = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
+        const tenantId = process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
+        const query = `
+          query GetOrderDetails($id: ID!) {
+            node(id: $id) {
+              ... on Order {
+                id
+                created
+                status
+                shippingAddress {
+                  firstName
+                  lastName
+                  streetAddress1
+                  city
+                  postalCode
+                  country {
+                    code
+                  }
+                  phone
+                }
+                total {
+                  gross {
+                    amount
+                  }
+                }
+                lines {
+                  productName
+                  variantName
+                  quantity
+                  thumbnail {
+                    url
+                  }
+                  unitPrice {
+                    gross {
+                      amount
+                    }
+                  }
+                }
+              }
+            }
+          }
+        `;
+
+        const res = await fetch(graphqlUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Tenant-ID": tenantId,
+            "Authorization": `Bearer ${token}`
+          },
+          body: JSON.stringify({ query, variables: { id: orderId } })
+        });
+        const resData = await res.json();
+        const rawOrder = resData?.data?.node;
+
+        if (rawOrder) {
           const createdDate = new Date(rawOrder.created);
           const dateStr = createdDate.toLocaleDateString("en-US", {
             month: "short",
@@ -107,8 +167,8 @@ export default function OrderDetailsPage({ params }: PageProps) {
           // Items Mapping
           const items = (rawOrder.lines || []).map((line: any): OrderItem => ({
             name: line.productName || "Product Item",
-            price: `$${(line.unitPrice?.gross?.amount || 0).toFixed(2)}`,
-            image: line.thumbnail?.url || "/images/placeholder.png",
+            price: `${CURRENCY_SYMBOL}${(line.unitPrice?.gross?.amount || 0).toFixed(2)}`,
+            image: line.thumbnail?.url || "",
             size: line.variantName || "Standard",
             quantity: line.quantity || 1
           }));
@@ -118,9 +178,9 @@ export default function OrderDetailsPage({ params }: PageProps) {
             date: dateStr,
             time: timeStr,
             status: rawOrder.status,
-            subtotal: `$${subtotalVal.toFixed(2)}`,
-            shipping: isFreeShipping ? "Free" : `$${shippingVal.toFixed(2)}`,
-            total: `$${totalVal.toFixed(2)}`,
+            subtotal: `${CURRENCY_SYMBOL}${subtotalVal.toFixed(2)}`,
+            shipping: isFreeShipping ? "Free" : `${CURRENCY_SYMBOL}${shippingVal.toFixed(2)}`,
+            total: `${CURRENCY_SYMBOL}${totalVal.toFixed(2)}`,
             address,
             payment: {
               type: "Razorpay Secure",
@@ -191,7 +251,7 @@ export default function OrderDetailsPage({ params }: PageProps) {
         </button>
         <h2 className={styles.title}>Order Details</h2>
         <button
-          onClick={() => alert("Connecting with order customer support chat...")}
+          onClick={() => showToast("Connecting with order customer support chat...", "info")}
           className={styles.iconButton}
           aria-label="Support Help"
         >
@@ -201,7 +261,7 @@ export default function OrderDetailsPage({ params }: PageProps) {
 
       <main className={styles.mainContent}>
         <div className={styles.responsiveWrapper}>
-          
+
           {/* Left Column - Stepper timeline & Items list */}
           <div className={styles.leftCol}>
             {/* Tracking Stepper */}
@@ -216,32 +276,29 @@ export default function OrderDetailsPage({ params }: PageProps) {
                   <div key={idx} className={styles.stepRow}>
                     <div className={styles.indicatorCol}>
                       <div
-                        className={`${styles.circle} ${
-                          step.completed
+                        className={`${styles.circle} ${step.completed
                             ? step.active
                               ? styles.circleActive
                               : styles.circleCompleted
                             : styles.circlePending
-                        }`}
+                          }`}
                       >
                         {step.completed && !step.active && <Check size={12} strokeWidth={3} />}
                         {step.active && <div className={styles.innerDot} />}
                       </div>
                       {idx < order.steps.length - 1 && (
                         <div
-                          className={`${styles.line} ${
-                            step.completed && order.steps[idx + 1].completed
+                          className={`${styles.line} ${step.completed && order.steps[idx + 1].completed
                               ? styles.lineCompleted
                               : styles.linePending
-                          }`}
+                            }`}
                         />
                       )}
                     </div>
                     <div className={styles.stepMeta}>
                       <span
-                        className={`${styles.stepTitle} ${
-                          step.active ? styles.titleActive : ""
-                        }`}
+                        className={`${styles.stepTitle} ${step.active ? styles.titleActive : ""
+                          }`}
                       >
                         {step.title}
                       </span>

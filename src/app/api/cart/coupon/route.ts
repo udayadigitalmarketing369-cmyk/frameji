@@ -1,70 +1,63 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import {
-  getUserCheckout,
-  addCheckoutPromoCode,
-  removeCheckoutPromoCode,
-  getValidToken
+  getValidToken,
+  applyCartCouponREST,
+  removeCartCouponREST,
+  getCartREST,
 } from "@/services/saleor";
 
-function mapCheckoutToCartItems(checkout: any) {
-  if (!checkout || !checkout.lines) return [];
-  return checkout.lines.map((line: any) => {
-    const variant = line.variant;
-    const product = variant.product;
-    const mediaUrl = variant.media?.url || product.thumbnail?.url || "";
-    const priceAmount = variant.pricing?.price?.gross?.amount || 0;
-    
-    const variantParts = variant.name.split("/").map((s: string) => s.trim());
-    const size = variantParts[0] || "Standard";
-    const color = variantParts[1] || "";
+async function getAuthAndCart(request: Request) {
+  const cookieStore = await cookies();
+  let token = null;
 
-    return {
-      id: variant.id,
-      variantId: variant.id,
-      productId: product.id,
-      checkoutLineId: line.id,
-      name: product.name,
-      price: `$${priceAmount.toFixed(2)}`,
-      numericPrice: priceAmount,
-      image: mediaUrl || "!",
-      quantity: line.quantity,
-      size,
-      color
-    };
-  });
+  const authHeader = request.headers.get("authorization");
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    token = authHeader.substring(7).trim();
+  } else {
+    token = await getValidToken(cookieStore);
+  }
+
+  const cartId = request.headers.get("x-cart-id") || cookieStore.get("saleor_cart_id")?.value;
+  return { token, cartId };
 }
 
-// POST: Apply coupon code
+// POST: Apply coupon code to cart
 export async function POST(request: Request) {
   try {
-    const { code } = await request.json();
+    const { token, cartId: cookieCartId } = await getAuthAndCart(request);
+    const body = await request.json().catch(() => ({}));
+    const code = body.code;
+    const cartId = body.cartId || cookieCartId;
+
     if (!code) {
       return NextResponse.json({ error: "Coupon code is required" }, { status: 400 });
     }
 
-    const cookieStore = await cookies();
-    const token = await getValidToken(cookieStore);
-
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
+    if (!cartId) {
+      return NextResponse.json({ error: "No active cart found to apply coupon" }, { status: 400 });
     }
 
-    let checkout = await getUserCheckout(token);
-    if (!checkout) {
-      return NextResponse.json({ error: "No active checkout found to apply coupon" }, { status: 404 });
+    const result = await applyCartCouponREST(cartId, code, token || undefined);
+    if (!result) {
+      return NextResponse.json({ error: "Failed to apply coupon" }, { status: 400 });
     }
 
-    checkout = await addCheckoutPromoCode(token, checkout.id, code);
+    const cart = await getCartREST(cartId, token || undefined);
+    const subtotal = (cart?.subtotal_minor || 0) / 100;
+    const discountAmount = (cart?.discount_amount_minor ?? result.discount_amount_minor ?? 0) / 100;
+    const appliedCoupon = cart?.coupon_code || result.coupon_code || code;
+    const shippingCost = (cart?.items && cart.items.length > 0) ? (appliedCoupon === "FREESHIP" ? 0 : 5.00) : 0;
+    const totalAmount = Math.max(0, subtotal - discountAmount + shippingCost);
 
     return NextResponse.json({
       success: true,
-      appliedCoupon: checkout?.voucherCode || null,
-      discountAmount: checkout?.discount?.amount || 0,
-      subtotal: checkout?.subtotalPrice?.gross?.amount || 0,
-      shippingCost: checkout?.shippingPrice?.gross?.amount || 0,
-      totalAmount: checkout?.totalPrice?.gross?.amount || 0,
-      items: mapCheckoutToCartItems(checkout)
+      cartId,
+      appliedCoupon,
+      discountAmount,
+      subtotal,
+      shippingCost,
+      totalAmount,
     });
   } catch (error: any) {
     console.error("POST /api/cart/coupon error:", error);
@@ -72,39 +65,32 @@ export async function POST(request: Request) {
   }
 }
 
-// DELETE: Remove coupon code
+// DELETE: Remove coupon code from cart
 export async function DELETE(request: Request) {
   try {
+    const { token, cartId: cookieCartId } = await getAuthAndCart(request);
     const { searchParams } = new URL(request.url);
-    const code = searchParams.get("code");
+    const cartId = searchParams.get("cartId") || cookieCartId;
 
-    const cookieStore = await cookies();
-    const token = await getValidToken(cookieStore);
-
-    if (!token) {
-      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
+    if (!cartId) {
+      return NextResponse.json({ error: "No active cart found to remove coupon" }, { status: 400 });
     }
 
-    let checkout = await getUserCheckout(token);
-    if (!checkout) {
-      return NextResponse.json({ error: "No active checkout found to remove coupon" }, { status: 404 });
-    }
+    await removeCartCouponREST(cartId, token || undefined);
 
-    const targetCode = code || checkout.voucherCode;
-    if (!targetCode) {
-      return NextResponse.json({ error: "No active coupon code to remove" }, { status: 400 });
-    }
-
-    checkout = await removeCheckoutPromoCode(token, checkout.id, targetCode);
+    const cart = await getCartREST(cartId, token || undefined);
+    const subtotal = (cart?.subtotal_minor || 0) / 100;
+    const shippingCost = (cart?.items && cart.items.length > 0) ? 5.00 : 0;
+    const totalAmount = Math.max(0, subtotal + shippingCost);
 
     return NextResponse.json({
       success: true,
-      appliedCoupon: checkout?.voucherCode || null,
-      discountAmount: checkout?.discount?.amount || 0,
-      subtotal: checkout?.subtotalPrice?.gross?.amount || 0,
-      shippingCost: checkout?.shippingPrice?.gross?.amount || 0,
-      totalAmount: checkout?.totalPrice?.gross?.amount || 0,
-      items: mapCheckoutToCartItems(checkout)
+      cartId,
+      appliedCoupon: null,
+      discountAmount: 0,
+      subtotal,
+      shippingCost,
+      totalAmount,
     });
   } catch (error: any) {
     console.error("DELETE /api/cart/coupon error:", error);

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { ToastProvider } from "@/context/ToastContext";
 import { CartProvider } from "@/context/CartContext";
 import CartSidebar from "@/components/CartSidebar";
 import LoginModal from "@/components/LoginModal";
 import Footer from "@/components/Footer";
-import ThemeProvider from "@/components/ThemeProvider";
 import "./globals.css";
 
 const fellix = localFont({
@@ -66,13 +66,14 @@ export default function RootLayout({
   return (
     <html lang="en" className={fellix.variable}>
       <body>
-        <CartProvider>
-          <ThemeProvider />
-          {children}
-          <CartSidebar />
-          <LoginModal />
-          <Footer />
-        </CartProvider>
+        <ToastProvider>
+          <CartProvider>
+            {children}
+            <CartSidebar />
+            <LoginModal />
+            <Footer />
+          </CartProvider>
+        </ToastProvider>
       </body>
     </html>
   );

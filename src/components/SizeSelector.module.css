@@ -40,12 +40,3 @@
 .inactive:active {
   transform: scale(0.95);
 }
-
-@media (prefers-color-scheme: dark) {
-  .inactive {
-    background-color: var(--background);
-  }
-  .container {
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-}

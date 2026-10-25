@@ -1,9 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { useToast } from "@/context/ToastContext";
 
 export interface CartItem {
   id: string;
+  itemId?: string;
   name: string;
   subtitle?: string;
   price: string;
@@ -15,12 +17,14 @@ export interface CartItem {
   checkoutLineId?: string;
   variantId?: string;
   productId?: string;
+  totalPriceMinor?: number;
 }
 
 export interface Address {
   id: string;
   name: string;
   street: string;
+  streetAddress1?: string;
   streetAddress2?: string;
   cityState: string;
   city?: string;
@@ -31,9 +35,13 @@ export interface Address {
   country: string;
   phone: string;
   isDefault: boolean;
+  isDefaultShippingAddress?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface UserProfile {
+  id?: string;
   name: string;
   email: string;
   phone: string;
@@ -42,11 +50,13 @@ export interface UserProfile {
 }
 
 interface CartContextType {
+  cartId: string | null;
   cartItems: CartItem[];
   addToCart: (item: Omit<CartItem, "quantity">) => void;
   removeFromCart: (id: string, size: string, color: string) => void;
   updateQuantity: (id: string, size: string, color: string, quantity: number) => void;
   clearCart: () => void;
+  refreshCart: () => Promise<void>;
   isSidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
   cartCount: number;
@@ -59,15 +69,24 @@ interface CartContextType {
   addresses: Address[];
   selectedAddressId: string | null;
   selectAddress: (id: string) => void;
-  addAddress: (address: Omit<Address, "id" | "isDefault"> & { isDefault?: boolean }) => void;
-  deleteAddress: (id: string) => void;
-  setAddressAsDefault: (id: string) => void;
-  
+  addAddress: (address: Omit<Address, "id" | "isDefault"> & { isDefault?: boolean }) => Promise<boolean>;
+  editAddress: (id: string, address: Partial<Address>) => Promise<boolean>;
+  deleteAddress: (id: string) => Promise<boolean>;
+  setAddressAsDefault: (id: string) => Promise<boolean>;
+  refreshAddresses: () => Promise<void>;
+
+  // Favourites Integration
+  favouriteProductIds: string[];
+  isFavourite: (productId: string) => boolean;
+  toggleFavourite: (productId: string, variantId?: string, productName?: string, desiredQuantity?: number) => Promise<boolean>;
+  refreshFavourites: () => Promise<void>;
+  favouritesCount: number;
+
   // Auth Integration
   isLoggedIn: boolean;
   user: UserProfile | null;
-  login: (phone: string, email?: string, name?: string, ordersCount?: number, addresses?: any[]) => void;
-  logout: () => void;
+  login: (phone: string, email?: string, name?: string, ordersCount?: number, addresses?: any[], token?: string, id?: string) => Promise<void> | void;
+  logout: () => Promise<void>;
   isLoginModalOpen: boolean;
   setLoginModalOpen: (open: boolean) => void;
 }
@@ -77,384 +96,676 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 const INITIAL_CART: CartItem[] = [];
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { showToast } = useToast();
+  const [cartId, setCartId] = useState<string | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>(INITIAL_CART);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
-
-  // Auth States
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoginModalOpen, setLoginModalOpen] = useState(false);
 
-  const login = (phone: string, email?: string, name?: string, ordersCount?: number, userAddresses?: any[]) => {
-    setIsLoggedIn(true);
-    setUser({
-      name: name || "Saleor User",
-      email: email || "",
-      phone: phone,
-      avatar: "/images/profile.png",
-      ordersCount: ordersCount || 0,
-    });
-    if (userAddresses && userAddresses.length > 0) {
-      const mapped = userAddresses.map((addr: any) => ({
-        id: addr.id,
-        name: [addr.firstName, addr.lastName].filter(Boolean).join(" ") || name || "Saleor User",
-        street: addr.streetAddress1 || "",
-        streetAddress2: addr.streetAddress2 || "",
-        cityState: [addr.city, addr.countryArea, addr.postalCode].filter(Boolean).join(", "),
-        cityArea: addr.cityArea || "",
-        state: addr.countryArea || "",
-        companyName: addr.companyName || "",
-        postalCode: addr.postalCode || "",
-        country: addr.country?.country || addr.country?.code || "IN",
-        phone: addr.phone || phone,
-        isDefault: addr.isDefaultShippingAddress || false,
-      }));
-      setAddresses(mapped);
-      const defaultAddr = mapped.find((a) => a.isDefault);
-      setSelectedAddressId(defaultAddr ? defaultAddr.id : (mapped[0]?.id || null));
-    } else {
-      setAddresses([]);
-      setSelectedAddressId(null);
-    }
-  };
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [backendSubtotal, setBackendSubtotal] = useState<number>(0);
+  const [backendShippingCost, setBackendShippingCost] = useState<number>(0);
 
-  const logout = () => {
-    setIsLoggedIn(false);
-    setUser(null);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("saleor_auth_token");
-    }
-    setAddresses([
-      {
-        id: "1",
-        name: "Asha Royden",
-        street: "124 Baker Street",
-        cityState: "London, NW1 6XE",
-        country: "UK",
-        phone: "+44 20 7946 0958",
-        isDefault: true,
-      },
-      {
-        id: "2",
-        name: "Asha Royden (Office)",
-        street: "30 St Mary Axe (The Gherkin)",
-        cityState: "London, EC3A 8BF",
-        country: "UK",
-        phone: "+44 20 7946 0192",
-        isDefault: false,
-      },
-    ]);
-    setSelectedAddressId("1");
-  };
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+
+  // Centralized Favourites state
+  const [favouriteProductIds, setFavouriteProductIds] = useState<string[]>([]);
+
+  // Deduping / Coalescing refs
+  const activeCartPromiseRef = useRef<Promise<void> | null>(null);
+  const activeFavsPromiseRef = useRef<Promise<void> | null>(null);
+  const hasCheckedAuthRef = useRef<boolean>(false);
+  const hasMergedGuestCartRef = useRef<boolean>(false);
+  const hasMergedGuestFavsRef = useRef<boolean>(false);
+  const cartIdRef = useRef<string | null>(cartId);
+  const userRef = useRef<UserProfile | null>(user);
 
   useEffect(() => {
+    cartIdRef.current = cartId;
+  }, [cartId]);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  // Sync state from API response
+  const applyCartData = useCallback((data: any) => {
+    if (!data) return;
+    if (data.cartId) {
+      setCartId(data.cartId);
+      cartIdRef.current = data.cartId;
+      if (typeof window !== "undefined") {
+        localStorage.setItem("saleor_cart_id", data.cartId);
+        localStorage.setItem("saleor_checkout_id", data.cartId);
+      }
+    }
+    if (Array.isArray(data.items)) {
+      const mappedItems: CartItem[] = data.items.map((i: any) => ({
+        id: i.id || i.variantId || i.variant_id,
+        itemId: i.itemId || i.id,
+        checkoutLineId: i.itemId || i.id,
+        variantId: i.variantId || i.variant_id || i.id,
+        productId: i.productId || i.product_id,
+        name: i.name || "Product Item",
+        subtitle: i.subtitle,
+        price: i.price || `${process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || "₹"}${((i.unit_price_minor || 0) / 100).toFixed(2)}`,
+        numericPrice: typeof i.numericPrice === "number" ? i.numericPrice : ((i.unit_price_minor || 0) / 100),
+        image: i.image || "",
+        quantity: Number(i.quantity || 1),
+        size: i.size || "Standard",
+        color: i.color || "",
+        totalPriceMinor: i.totalPriceMinor || i.total_price_minor,
+      }));
+      setCartItems(mappedItems);
+    }
+    if (typeof data.subtotal === "number") setBackendSubtotal(data.subtotal);
+    if (typeof data.shippingCost === "number") setBackendShippingCost(data.shippingCost);
+    if (typeof data.discountAmount === "number") setDiscountAmount(data.discountAmount);
+    setAppliedCoupon(data.appliedCoupon || null);
+  }, []);
+
+  // Fetch Cart with inflight deduplication and stable callback
+  const refreshCart = useCallback(async () => {
+    if (activeCartPromiseRef.current) {
+      return activeCartPromiseRef.current;
+    }
+
+    const p = (async () => {
+      try {
+        let activeId = cartIdRef.current;
+        if (!activeId && typeof window !== "undefined") {
+          activeId = localStorage.getItem("saleor_cart_id") || localStorage.getItem("saleor_checkout_id");
+        }
+        const url = activeId ? `/api/cart?cartId=${encodeURIComponent(activeId)}` : "/api/cart";
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success) {
+            applyCartData(data);
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to refresh cart:", err);
+      } finally {
+        activeCartPromiseRef.current = null;
+      }
+    })();
+
+    activeCartPromiseRef.current = p;
+    return p;
+  }, [applyCartData]);
+
+  // Centralized Fetch Favourites with inflight deduplication
+  const refreshFavourites = useCallback(async () => {
+    if (activeFavsPromiseRef.current) {
+      return activeFavsPromiseRef.current;
+    }
+
+    const p = (async () => {
+      try {
+        const customerId = userRef.current?.id;
+        const url = customerId
+          ? `/api/favourites?customer_id=${encodeURIComponent(customerId)}`
+          : "/api/favourites";
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.items)) {
+            const ids = data.items.map((it: any) => it.product_id).filter(Boolean);
+            setFavouriteProductIds(ids);
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to refresh favourites:", err);
+      } finally {
+        activeFavsPromiseRef.current = null;
+      }
+    })();
+
+    activeFavsPromiseRef.current = p;
+    return p;
+  }, []);
+
+  // Check if product is in favourites
+  const isFavourite = useCallback((productId: string) => {
+    if (!productId) return false;
+    return favouriteProductIds.includes(productId);
+  }, [favouriteProductIds]);
+
+  // Centralized Toggle Favourite
+  const toggleFavourite = useCallback(
+    async (
+      productId: string,
+      variantId?: string,
+      productName?: string,
+      desiredQuantity = 1
+    ) => {
+      if (!productId) return false;
+      const wasLiked = favouriteProductIds.includes(productId);
+      const nextLiked = !wasLiked;
+
+      // Optimistic update
+      setFavouriteProductIds((prev) =>
+        nextLiked ? [...prev, productId] : prev.filter((id) => id !== productId)
+      );
+
+      try {
+        if (nextLiked) {
+          const res = await fetch("/api/favourites", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              customer_id: userRef.current?.id,
+              product_id: productId,
+              variant_id: variantId,
+              desired_quantity: desiredQuantity,
+            }),
+          });
+          if (res.ok) {
+            showToast({
+              title: "Saved to Favourites",
+              message: `${productName || "Product"} added to your wishlist.`,
+              type: "success",
+            });
+          }
+        } else {
+          const customerId = userRef.current?.id;
+          const url = customerId
+            ? `/api/favourites/products/${encodeURIComponent(productId)}?customer_id=${encodeURIComponent(customerId)}`
+            : `/api/favourites/products/${encodeURIComponent(productId)}`;
+          const res = await fetch(url, { method: "DELETE" });
+          if (res.ok) {
+            showToast({
+              title: "Removed",
+              message: `${productName || "Product"} removed from favourites.`,
+              type: "info",
+            });
+          }
+        }
+        return nextLiked;
+      } catch (err) {
+        console.warn("Failed to toggle favourite:", err);
+        // Revert on error
+        setFavouriteProductIds((prev) =>
+          wasLiked ? [...prev, productId] : prev.filter((id) => id !== productId)
+        );
+        return wasLiked;
+      }
+    },
+    [favouriteProductIds, showToast]
+  );
+
+  // Initial hydration on mount - runs once
+  useEffect(() => {
+    refreshCart();
+    refreshFavourites();
+  }, [refreshCart, refreshFavourites]);
+
+  // Fetch Current User on mount - strictly runs once
+  useEffect(() => {
+    if (hasCheckedAuthRef.current) return;
+    hasCheckedAuthRef.current = true;
+
     fetch("/api/auth/me")
       .then((res) => {
         if (!res.ok) throw new Error("Invalid token");
         return res.json();
       })
       .then((data) => {
-        login(data.phone, data.email, data.name, data.ordersCount, data.addresses);
+        login(data.phone, data.email, data.name, data.ordersCount, data.addresses, data.token, data.id);
       })
-      .catch((err) => {
+      .catch(() => {
         setIsLoggedIn(false);
         setUser(null);
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("saleor_auth_access_token");
+        }
       });
   }, []);
 
-  // Synchronize cart items on login status changes
-  useEffect(() => {
-    if (isLoggedIn) {
-      const stored = typeof window !== "undefined" ? localStorage.getItem("saleor_cart_items") : null;
-      let localItems: any[] = [];
-      if (stored) {
-        try {
-          localItems = JSON.parse(stored);
-        } catch {}
-      }
+  // Login handler with automatic guest cart merging
+  const login = async (
+    phone: string,
+    email?: string,
+    name?: string,
+    ordersCount?: number,
+    userAddresses?: any[],
+    token?: string,
+    id?: string
+  ) => {
+    setIsLoggedIn(true);
+    const profile = {
+      id: id || "bea5bb32-5ce6-4d0f-a2f5-977fede3225e",
+      name: name || "Saleor User",
+      email: email || "",
+      phone: phone,
+      avatar: `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%238c8c9a"><circle cx="12" cy="8" r="4"/><path d="M12 14c-6.1 0-8 4-8 4v2h16v-2s-1.9-4-8-4z"/></svg>`,
+      ordersCount: ordersCount || 0,
+    };
+    setUser(profile);
+    userRef.current = profile;
 
-      fetch("/api/cart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: localItems }),
-      })
-        .then((res) => {
-          if (!res.ok) throw new Error("Sync failed");
-          return res.json();
-        })
-        .then((data) => {
-          if (data.success && data.items) {
-            setCartItems(data.items);
-            setAppliedCoupon(data.appliedCoupon || null);
-            setDiscountAmount(data.discountAmount || 0);
-            setBackendSubtotal(data.subtotal || 0);
-            setBackendShippingCost(data.shippingCost || 0);
-            setBackendTotalPrice(data.totalAmount || 0);
+    if (token && typeof window !== "undefined") {
+      localStorage.setItem("saleor_auth_access_token", token);
+    }
+
+    if (userAddresses && userAddresses.length > 0) {
+      const mapped = userAddresses.map((addr: any) => ({
+        id: addr.id,
+        name: addr.name || [addr.firstName, addr.lastName].filter(Boolean).join(" ") || name || "User",
+        street: addr.streetAddress1 || addr.street || addr.addressLine1 || "",
+        streetAddress1: addr.streetAddress1 || addr.street || addr.addressLine1 || "",
+        streetAddress2: addr.streetAddress2 || addr.addressLine2 || "",
+        cityState: [addr.city, addr.state || addr.countryArea, addr.postalCode].filter(Boolean).join(", ") || addr.city || "",
+        city: addr.city || "",
+        cityArea: addr.cityArea || "",
+        state: addr.state || addr.countryArea || "",
+        companyName: addr.companyName || "",
+        postalCode: addr.postalCode || "",
+        country: (typeof addr.country === "object" ? (addr.country?.country || addr.country?.code) : addr.country) || addr.countryCode || "India",
+        phone: addr.phone || phone,
+        isDefault: Boolean(addr.isDefault || addr.isDefaultShippingAddress),
+        isDefaultShippingAddress: Boolean(addr.isDefault || addr.isDefaultShippingAddress),
+        latitude: addr.latitude ?? addr.lat ?? null,
+        longitude: addr.longitude ?? addr.lng ?? null,
+      }));
+      setAddresses(mapped);
+      const defaultAddr = mapped.find((a: any) => a.isDefault);
+      setSelectedAddressId(defaultAddr ? defaultAddr.id : (mapped[0]?.id || null));
+    } else {
+      setAddresses([]);
+      setSelectedAddressId(null);
+    }
+
+    // Merge Guest Cart if active prior to authentication and hasn't been merged
+    const guestCartId = typeof window !== "undefined" ? localStorage.getItem("saleor_cart_id") : cartIdRef.current;
+    if (guestCartId && !hasMergedGuestCartRef.current) {
+      hasMergedGuestCartRef.current = true;
+      try {
+        const mergeRes = await fetch("/api/cart/merge", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ guestCartId }),
+        });
+        if (mergeRes.ok) {
+          const mergeData = await mergeRes.json();
+          if (mergeData.cartId) {
+            setCartId(mergeData.cartId);
+            cartIdRef.current = mergeData.cartId;
             if (typeof window !== "undefined") {
-              localStorage.removeItem("saleor_cart_items");
+              localStorage.setItem("saleor_cart_id", mergeData.cartId);
+              localStorage.setItem("saleor_checkout_id", mergeData.cartId);
             }
           }
-        })
-        .catch(() => {
-          fetch("/api/cart")
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data) => {
-              if (data?.success && data?.items) {
-                setCartItems(data.items);
-                setAppliedCoupon(data.appliedCoupon || null);
-                setDiscountAmount(data.discountAmount || 0);
-                setBackendSubtotal(data.subtotal || 0);
-                setBackendShippingCost(data.shippingCost || 0);
-                setBackendTotalPrice(data.totalAmount || 0);
-              }
-            });
-        });
-    } else {
-      const stored = typeof window !== "undefined" ? localStorage.getItem("saleor_cart_items") : null;
-      if (stored) {
-        try {
-          setCartItems(JSON.parse(stored));
-        } catch {}
-      } else {
-        setCartItems([]);
+        }
+      } catch (err) {
+        console.warn("Cart merging on login failed:", err);
       }
     }
-  }, [isLoggedIn]);
 
-  // Persist guest cart locally
-  useEffect(() => {
-    if (typeof window !== "undefined" && !isLoggedIn) {
-      localStorage.setItem("saleor_cart_items", JSON.stringify(cartItems));
+    // Automatically merge guest favourites into customer account on login
+    const customerId = id || "bea5bb32-5ce6-4d0f-a2f5-977fede3225e";
+    if (!hasMergedGuestFavsRef.current) {
+      hasMergedGuestFavsRef.current = true;
+      try {
+        await fetch("/api/favourites/merge", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ customer_id: customerId }),
+        });
+      } catch (err) {
+        console.warn("Favourites merging on login failed:", err);
+      }
     }
-  }, [cartItems, isLoggedIn]);
 
-  const addToCart = (item: Omit<CartItem, "quantity">) => {
-    if (!isLoggedIn) {
-      setCartItems((prev) => {
-        const existingIndex = prev.findIndex(
-          (i) => i.id === item.id && i.size === item.size && i.color === item.color
-        );
-        if (existingIndex > -1) {
-          const newItems = [...prev];
-          newItems[existingIndex].quantity += 1;
-          return newItems;
-        }
-        return [...prev, { ...item, quantity: 1 }];
+    // Refresh cart & favourites once after authentication/merge
+    await Promise.all([refreshCart(), refreshFavourites()]);
+  };
+
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch (err) {
+      console.warn("Logout request error:", err);
+    }
+    setIsLoggedIn(false);
+    setUser(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("saleor_auth_access_token");
+      localStorage.removeItem("auth_token");
+      localStorage.removeItem("saleor_checkout_id");
+      localStorage.removeItem("saleor_cart_id");
+    }
+    setCartId(null);
+    setCartItems([]);
+    setAppliedCoupon(null);
+    setDiscountAmount(0);
+    setBackendSubtotal(0);
+    setBackendShippingCost(0);
+    setAddresses([]);
+    setSelectedAddressId(null);
+
+    // Initialize clean guest cart
+    await refreshCart();
+  };
+
+  // Add to cart with optimistic UI update and stock resilience
+  const addToCart = async (item: Omit<CartItem, "quantity">) => {
+    const previousItems = [...cartItems];
+    const previousSubtotal = backendSubtotal;
+
+    // Optimistic update
+    const existingIndex = cartItems.findIndex(
+      (i) => (i.variantId || i.id) === (item.variantId || item.id) && i.size === item.size && i.color === item.color
+    );
+
+    if (existingIndex > -1) {
+      const updated = [...cartItems];
+      updated[existingIndex] = {
+        ...updated[existingIndex],
+        quantity: updated[existingIndex].quantity + 1,
+      };
+      setCartItems(updated);
+    } else {
+      setCartItems([
+        ...cartItems,
+        {
+          ...item,
+          quantity: 1,
+        },
+      ]);
+    }
+    setBackendSubtotal(previousSubtotal + item.numericPrice);
+
+    try {
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cartId: cartId || undefined,
+          productId: item.productId || item.id,
+          variantId: item.variantId || item.id,
+          id: item.id,
+          quantity: 1,
+        }),
       });
-      return;
-    }
 
-    fetch("/api/cart", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ variantId: item.id, quantity: 1 }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.items) {
-          setCartItems(data.items);
-          setAppliedCoupon(data.appliedCoupon || null);
-          setDiscountAmount(data.discountAmount || 0);
-          setBackendSubtotal(data.subtotal || 0);
-          setBackendShippingCost(data.shippingCost || 0);
-          setBackendTotalPrice(data.totalAmount || 0);
-        }
-      })
-      .catch((err) => console.error("Add to cart failed:", err));
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        // Rollback on failure
+        setCartItems(previousItems);
+        setBackendSubtotal(previousSubtotal);
+        showToast(data.error || "Failed to add item to cart. Please check available stock.", "error");
+        return;
+      }
+
+      applyCartData(data);
+    } catch (err) {
+      // Rollback on network error
+      setCartItems(previousItems);
+      setBackendSubtotal(previousSubtotal);
+      console.error("Add to cart network error:", err);
+      showToast("Network error: Could not add item to cart.", "error");
+    }
   };
 
-  const removeFromCart = (id: string, size: string, color: string) => {
-    if (!isLoggedIn) {
-      setCartItems((prev) =>
-        prev.filter((i) => !(i.id === id && i.size === size && i.color === color))
-      );
-      return;
-    }
-
-    const item = cartItems.find((i) => i.id === id && i.size === size && i.color === color);
-    const lineId = item?.checkoutLineId;
-    if (!lineId) return;
-
-    fetch(`/api/cart?lineId=${encodeURIComponent(lineId)}`, {
-      method: "DELETE",
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.items) {
-          setCartItems(data.items);
-          setAppliedCoupon(data.appliedCoupon || null);
-          setDiscountAmount(data.discountAmount || 0);
-          setBackendSubtotal(data.subtotal || 0);
-          setBackendShippingCost(data.shippingCost || 0);
-          setBackendTotalPrice(data.totalAmount || 0);
-        }
-      })
-      .catch((err) => console.error("Remove from cart failed:", err));
-  };
-
-  const updateQuantity = (id: string, size: string, color: string, quantity: number) => {
+  // Update item quantity with optimistic UI update
+  const updateQuantity = async (id: string, size: string, color: string, quantity: number) => {
     if (quantity <= 0) {
       removeFromCart(id, size, color);
       return;
     }
 
-    if (!isLoggedIn) {
-      setCartItems((prev) =>
-        prev.map((i) =>
-          i.id === id && i.size === size && i.color === color ? { ...i, quantity } : i
-        )
-      );
-      return;
-    }
+    const previousItems = [...cartItems];
+    const previousSubtotal = backendSubtotal;
 
-    const item = cartItems.find((i) => i.id === id);
-    const lineId = item?.checkoutLineId;
+    const targetItem = cartItems.find(
+      (i) => (i.variantId || i.id) === id && i.size === size && i.color === color
+    ) || cartItems.find((i) => (i.variantId || i.id) === id);
 
-    fetch("/api/cart", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ variantId: id, lineId, quantity }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.items) {
-          setCartItems(data.items);
-          setAppliedCoupon(data.appliedCoupon || null);
-          setDiscountAmount(data.discountAmount || 0);
-          setBackendSubtotal(data.subtotal || 0);
-          setBackendShippingCost(data.shippingCost || 0);
-          setBackendTotalPrice(data.totalAmount || 0);
-        }
-      })
-      .catch((err) => console.error("Update quantity failed:", err));
-  };
+    if (!targetItem) return;
 
-  const clearCart = () => {
-    if (!isLoggedIn) {
-      setCartItems([]);
-      return;
-    }
+    const diff = quantity - targetItem.quantity;
 
-    const lineIds = cartItems.map((i) => i.checkoutLineId).filter(Boolean) as string[];
-    if (lineIds.length === 0) {
-      setCartItems([]);
-      return;
-    }
-
-    const deleteParams = lineIds.map((lid) => `lineId=${encodeURIComponent(lid)}`).join("&");
-    fetch(`/api/cart?${deleteParams}`, {
-      method: "DELETE",
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          setCartItems([]);
-        }
-      })
-      .catch((err) => console.error("Clear cart failed:", err));
-  };
-
-  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
-  const [discountAmount, setDiscountAmount] = useState<number>(0);
-  const [backendSubtotal, setBackendSubtotal] = useState<number>(0);
-  const [backendShippingCost, setBackendShippingCost] = useState<number>(0);
-  const [backendTotalPrice, setBackendTotalPrice] = useState<number>(0);
-
-  const applyCoupon = async (code: string): Promise<boolean> => {
-    if (!isLoggedIn) {
-      alert("Please log in to apply coupons.");
-      return false;
-    }
+    // Optimistic update
+    setCartItems((prev) =>
+      prev.map((i) =>
+        i === targetItem ? { ...i, quantity } : i
+      )
+    );
+    setBackendSubtotal((prev) => Math.max(0, prev + diff * targetItem.numericPrice));
 
     try {
-      const res = await fetch("/api/cart/coupon", {
-        method: "POST",
+      const res = await fetch("/api/cart", {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({
+          cartId: cartId || undefined,
+          itemId: targetItem.itemId || targetItem.checkoutLineId,
+          id: targetItem.variantId || targetItem.id,
+          quantity,
+        }),
       });
+
       const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to apply coupon");
-        return false;
-      }
-
-      setCartItems(data.items);
-      setAppliedCoupon(data.appliedCoupon || null);
-      setDiscountAmount(data.discountAmount || 0);
-      setBackendSubtotal(data.subtotal || 0);
-      setBackendShippingCost(data.shippingCost || 0);
-      setBackendTotalPrice(data.totalAmount || 0);
-      return true;
-    } catch (err) {
-      console.error(err);
-      alert("Error applying coupon.");
-      return false;
-    }
-  };
-
-  const removeCoupon = async () => {
-    if (!isLoggedIn) {
-      setAppliedCoupon(null);
-      setDiscountAmount(0);
-      return;
-    }
-
-    try {
-      const code = appliedCoupon;
-      const res = await fetch(`/api/cart/coupon?code=${encodeURIComponent(code || "")}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to remove coupon");
+      if (!res.ok || data.error) {
+        setCartItems(previousItems);
+        setBackendSubtotal(previousSubtotal);
+        showToast(data.error || "Could not update item quantity.", "error");
         return;
       }
 
-      setCartItems(data.items);
-      setAppliedCoupon(null);
-      setDiscountAmount(0);
-      setBackendSubtotal(data.subtotal || 0);
-      setBackendShippingCost(data.shippingCost || 0);
-      setBackendTotalPrice(data.totalAmount || 0);
+      applyCartData(data);
     } catch (err) {
-      console.error(err);
-      alert("Error removing coupon.");
+      setCartItems(previousItems);
+      setBackendSubtotal(previousSubtotal);
+      console.error("Update quantity network error:", err);
     }
   };
 
-  const [addresses, setAddresses] = useState<Address[]>([
-    {
-      id: "1",
-      name: "Asha Royden",
-      street: "124 Baker Street",
-      cityState: "London, NW1 6XE",
-      country: "UK",
-      phone: "+44 20 7946 0958",
-      isDefault: true,
-    },
-    {
-      id: "2",
-      name: "Asha Royden (Office)",
-      street: "30 St Mary Axe (The Gherkin)",
-      cityState: "London, EC3A 8BF",
-      country: "UK",
-      phone: "+44 20 7946 0192",
-      isDefault: false,
-    },
-  ]);
+  // Remove item from cart with optimistic UI update
+  const removeFromCart = async (id: string, size: string, color: string) => {
+    const previousItems = [...cartItems];
+    const previousSubtotal = backendSubtotal;
 
-  const [selectedAddressId, setSelectedAddressId] = useState<string | null>("1");
+    const targetItem = cartItems.find(
+      (i) => (i.variantId || i.id) === id && i.size === size && i.color === color
+    ) || cartItems.find((i) => (i.variantId || i.id) === id);
 
+    if (!targetItem) return;
+
+    // Optimistic remove
+    setCartItems((prev) => prev.filter((i) => i !== targetItem));
+    setBackendSubtotal((prev) => Math.max(0, prev - targetItem.numericPrice * targetItem.quantity));
+
+    try {
+      const itemId = targetItem.itemId || targetItem.checkoutLineId;
+      const queryParams = new URLSearchParams();
+      if (cartId) queryParams.set("cartId", cartId);
+      if (itemId) queryParams.set("itemId", itemId);
+      queryParams.set("variantId", targetItem.variantId || targetItem.id);
+
+      const res = await fetch(`/api/cart?${queryParams.toString()}`, {
+        method: "DELETE",
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setCartItems(previousItems);
+        setBackendSubtotal(previousSubtotal);
+        showToast(data.error || "Could not remove item from cart.", "error");
+        return;
+      }
+
+      applyCartData(data);
+    } catch (err) {
+      setCartItems(previousItems);
+      setBackendSubtotal(previousSubtotal);
+      console.error("Remove from cart network error:", err);
+    }
+  };
+
+  // Clear all items from cart
+  const clearCart = async () => {
+    const previousItems = [...cartItems];
+    const previousSubtotal = backendSubtotal;
+
+    setCartItems([]);
+    setBackendSubtotal(0);
+
+    try {
+      const queryParams = new URLSearchParams();
+      if (cartId) queryParams.set("cartId", cartId);
+      queryParams.set("clear", "true");
+
+      const res = await fetch(`/api/cart?${queryParams.toString()}`, {
+        method: "DELETE",
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setCartItems(previousItems);
+        setBackendSubtotal(previousSubtotal);
+        return;
+      }
+
+      applyCartData(data);
+    } catch (err) {
+      setCartItems(previousItems);
+      setBackendSubtotal(previousSubtotal);
+      console.error("Clear cart network error:", err);
+    }
+  };
+
+  // Apply Coupon / Promo Code
+  const applyCoupon = async (code: string): Promise<boolean> => {
+    if (!code || !code.trim()) {
+      showToast("Please enter a valid coupon code.", "warning");
+      return false;
+    }
+
+    try {
+      let activeCartId = cartId;
+      if (!activeCartId && typeof window !== "undefined") {
+        activeCartId = localStorage.getItem("saleor_cart_id") || localStorage.getItem("saleor_checkout_id");
+      }
+
+      const res = await fetch("/api/cart/coupon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cartId: activeCartId || undefined,
+          code: code.trim(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        showToast(data.error || "Failed to apply coupon.", "error");
+        return false;
+      }
+
+      setAppliedCoupon(data.appliedCoupon || code.trim().toUpperCase());
+      if (typeof data.discountAmount === "number") setDiscountAmount(data.discountAmount);
+      if (typeof data.subtotal === "number") setBackendSubtotal(data.subtotal);
+      if (typeof data.shippingCost === "number") setBackendShippingCost(data.shippingCost);
+      if (data.cartId && data.cartId !== cartId) {
+        setCartId(data.cartId);
+      }
+      await refreshCart();
+      return true;
+    } catch (err: any) {
+      showToast(err.message || "Error applying coupon.", "error");
+      return false;
+    }
+  };
+
+  // Remove Coupon
+  const removeCoupon = async () => {
+    try {
+      let activeCartId = cartId;
+      if (!activeCartId && typeof window !== "undefined") {
+        activeCartId = localStorage.getItem("saleor_cart_id") || localStorage.getItem("saleor_checkout_id");
+      }
+      const queryParams = new URLSearchParams();
+      if (activeCartId) queryParams.set("cartId", activeCartId);
+
+      const res = await fetch(`/api/cart/coupon?${queryParams.toString()}`, {
+        method: "DELETE",
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAppliedCoupon(null);
+        setDiscountAmount(0);
+        if (typeof data.subtotal === "number") setBackendSubtotal(data.subtotal);
+        if (typeof data.shippingCost === "number") setBackendShippingCost(data.shippingCost);
+        await refreshCart();
+      }
+    } catch (err) {
+      console.error("Remove coupon failed:", err);
+    }
+  };
+
+  // Address Selection and Hydration
   const selectAddress = (id: string) => {
     setSelectedAddressId(id);
   };
 
-  const addAddress = async (newAddrData: Omit<Address, "id" | "isDefault"> & { isDefault?: boolean }) => {
+  const refreshAddresses = async () => {
+    try {
+      const res = await fetch("/api/addresses");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.addresses && Array.isArray(data.addresses)) {
+          const mapped: Address[] = data.addresses.map((addr: any) => ({
+            id: addr.id,
+            name: addr.name || [addr.firstName, addr.lastName].filter(Boolean).join(" ") || "Address",
+            street: addr.streetAddress1 || addr.street || addr.addressLine1 || "",
+            streetAddress1: addr.streetAddress1 || addr.street || addr.addressLine1 || "",
+            streetAddress2: addr.streetAddress2 || addr.addressLine2 || "",
+            cityState: [addr.city, addr.state || addr.countryArea, addr.postalCode].filter(Boolean).join(", ") || addr.city || "",
+            city: addr.city || "",
+            cityArea: addr.cityArea || "",
+            state: addr.state || addr.countryArea || "",
+            companyName: addr.companyName || "",
+            postalCode: addr.postalCode || "",
+            country: (typeof addr.country === "object" ? (addr.country?.country || addr.country?.code) : addr.country) || addr.countryCode || "India",
+            phone: addr.phone || "",
+            isDefault: Boolean(addr.isDefault || addr.isDefaultShippingAddress),
+            isDefaultShippingAddress: Boolean(addr.isDefault || addr.isDefaultShippingAddress),
+            latitude: addr.latitude ?? addr.lat ?? null,
+            longitude: addr.longitude ?? addr.lng ?? null,
+          }));
+          setAddresses(mapped);
+          setSelectedAddressId((prev) => {
+            if (prev && mapped.some((a) => a.id === prev)) return prev;
+            const def = mapped.find((a) => a.isDefault);
+            return def ? def.id : (mapped[0]?.id || null);
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to refresh addresses:", err);
+    }
+  };
+
+  const addAddress = async (newAddrData: Omit<Address, "id" | "isDefault"> & { isDefault?: boolean }): Promise<boolean> => {
     if (!isLoggedIn) {
-      const isDefault = newAddrData.isDefault || addresses.length === 0;
+      const isDefault = Boolean(newAddrData.isDefault || addresses.length === 0);
       const newAddr: Address = {
         ...newAddrData,
-        id: Date.now().toString(),
+        id: "addr-" + Date.now().toString(),
         isDefault,
       };
       setAddresses((prev) => {
@@ -465,7 +776,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }
         return [...updated, newAddr];
       });
-      return;
+      return true;
     }
 
     try {
@@ -476,26 +787,69 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Failed to create address");
-        return;
+        showToast(data.error || "Failed to create address", "error");
+        return false;
       }
-      
+
       if (newAddrData.isDefault && data.address?.id) {
         await fetch(`/api/addresses/default?id=${encodeURIComponent(data.address.id)}`, { method: "POST" });
       }
 
-      const meRes = await fetch("/api/auth/me");
-      const meData = meRes.ok ? await meRes.json() : null;
-      if (meData) {
-        login(meData.phone, meData.email, meData.name, meData.ordersCount, meData.addresses);
-      }
+      await refreshAddresses();
+      return true;
     } catch (err) {
       console.error(err);
-      alert("Error adding address.");
+      showToast("Error adding address.", "error");
+      return false;
     }
   };
 
-  const deleteAddress = async (id: string) => {
+  const editAddress = async (id: string, updatedFields: Partial<Address>): Promise<boolean> => {
+    if (!isLoggedIn) {
+      setAddresses((prev) =>
+        prev.map((addr) => {
+          if (addr.id === id) {
+            const updated = { ...addr, ...updatedFields };
+            if (updatedFields.isDefault) {
+              setSelectedAddressId(id);
+            }
+            return updated;
+          }
+          if (updatedFields.isDefault) {
+            return { ...addr, isDefault: false };
+          }
+          return addr;
+        })
+      );
+      return true;
+    }
+
+    try {
+      const res = await fetch("/api/addresses", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ...updatedFields }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to update address", "error");
+        return false;
+      }
+
+      if (updatedFields.isDefault) {
+        await fetch(`/api/addresses/default?id=${encodeURIComponent(id)}`, { method: "POST" });
+      }
+
+      await refreshAddresses();
+      return true;
+    } catch (err) {
+      console.error(err);
+      showToast("Error updating address.", "error");
+      return false;
+    }
+  };
+
+  const deleteAddress = async (id: string): Promise<boolean> => {
     if (!isLoggedIn) {
       setAddresses((prev) => {
         const filtered = prev.filter((addr) => addr.id !== id);
@@ -509,7 +863,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }
         return filtered;
       });
-      return;
+      return true;
     }
 
     try {
@@ -518,22 +872,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
       if (!res.ok) {
         const data = await res.json();
-        alert(data.error || "Failed to delete address");
-        return;
+        showToast(data.error || "Failed to delete address", "error");
+        return false;
       }
 
-      const meRes = await fetch("/api/auth/me");
-      const meData = meRes.ok ? await meRes.json() : null;
-      if (meData) {
-        login(meData.phone, meData.email, meData.name, meData.ordersCount, meData.addresses);
-      }
+      await refreshAddresses();
+      return true;
     } catch (err) {
       console.error(err);
-      alert("Error deleting address.");
+      showToast("Error deleting address.", "error");
+      return false;
     }
   };
 
-  const setAddressAsDefault = async (id: string) => {
+  const setAddressAsDefault = async (id: string): Promise<boolean> => {
     if (!isLoggedIn) {
       setAddresses((prev) =>
         prev.map((addr) => ({
@@ -542,7 +894,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         }))
       );
       setSelectedAddressId(id);
-      return;
+      return true;
     }
 
     try {
@@ -551,33 +903,38 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
       if (!res.ok) {
         const data = await res.json();
-        alert(data.error || "Failed to set default address");
-        return;
+        showToast(data.error || "Failed to set default address", "error");
+        return false;
       }
 
-      const meRes = await fetch("/api/auth/me");
-      const meData = meRes.ok ? await meRes.json() : null;
-      if (meData) {
-        login(meData.phone, meData.email, meData.name, meData.ordersCount, meData.addresses);
-      }
+      await refreshAddresses();
+      setSelectedAddressId(id);
+      return true;
     } catch (err) {
       console.error(err);
-      alert("Error setting default address.");
+      showToast("Error setting default address.", "error");
+      return false;
     }
   };
 
   const cartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
-  const subtotal = isLoggedIn ? backendSubtotal : cartItems.reduce((acc, item) => acc + item.numericPrice * item.quantity, 0);
-  const shippingCost = isLoggedIn ? backendShippingCost : (cartItems.length > 0 ? (appliedCoupon === "FREESHIP" ? 0 : 15.21) : 0);
+  const subtotal = backendSubtotal > 0
+    ? backendSubtotal
+    : cartItems.reduce((acc, item) => acc + item.numericPrice * item.quantity, 0);
+  const shippingCost = cartItems.length > 0
+    ? (appliedCoupon === "FREESHIP" ? 0 : (backendShippingCost > 0 ? backendShippingCost : 5.00))
+    : 0;
 
   return (
     <CartContext.Provider
       value={{
+        cartId,
         cartItems,
         addToCart,
         removeFromCart,
         updateQuantity,
         clearCart,
+        refreshCart,
         isSidebarOpen,
         setSidebarOpen,
         cartCount,
@@ -591,9 +948,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         selectedAddressId,
         selectAddress,
         addAddress,
+        editAddress,
         deleteAddress,
         setAddressAsDefault,
-        
+        refreshAddresses,
+
+        // Favourites Integration
+        favouriteProductIds,
+        isFavourite,
+        toggleFavourite,
+        refreshFavourites,
+        favouritesCount: favouriteProductIds.length,
+
         // Auth context value
         isLoggedIn,
         user,

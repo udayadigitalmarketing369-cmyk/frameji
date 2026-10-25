@@ -32,10 +32,3 @@
   color: var(--like-active);
   transform: scale(1.08);
 }
-
-@media (prefers-color-scheme: dark) {
-  .button {
-    background-color: var(--card-bg);
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-}

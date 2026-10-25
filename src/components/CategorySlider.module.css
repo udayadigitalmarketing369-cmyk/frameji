@@ -28,10 +28,12 @@
 }
 
 .pill {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 15px 5px 5px;
+  width: max-content;
+  flex-shrink: 0;
+  padding: 5px 16px 5px 6px;
   border-radius: 30px;
   font-size: 13px;
   font-weight: 600;
@@ -79,20 +81,4 @@
 
 .pill:active {
   transform: translateY(0);
-}
-
-@media (prefers-color-scheme: dark) {
-  .activePill {
-    background-color: var(--white);
-    color: var(--black);
-    border-color: var(--white);
-  }
-  
-  .activePill .emojiCircle {
-    background-color: #f0f0f5;
-  }
-  
-  .inactivePill {
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
 }

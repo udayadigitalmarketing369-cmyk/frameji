@@ -103,14 +103,3 @@
     gap: 24px;
   }
 }
-
-@media (prefers-color-scheme: dark) {
-  .emojiContainer,
-  .arrowButton {
-    background-color: var(--card-bg);
-    box-shadow: 0 2px 8px rgba(var(--black-rgb), 0.15);
-  }
-  .card {
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-}

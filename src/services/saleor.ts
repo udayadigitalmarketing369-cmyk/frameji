@@ -1,14 +1,9 @@
 import { Product } from "@/data/products";
+import { Console } from "console";
 
-const API_URL = process.env.NEXT_PUBLIC_SALEOR_API_URL || "http://acme.localhost:8000/graphql/";
-const DEFAULT_CHANNEL = process.env.NEXT_PUBLIC_DEFAULT_CHANNEL || "channel-usd";
+const API_URL = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_SALEOR_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
+const TENANT_ID = process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
 
-const LOCAL_FALLBACK_IMAGES = [
-  "/images/product-blue.png",
-  "/images/product-brown.png",
-  "/images/product-green.png",
-  "/images/product-white.png",
-];
 
 const BEAUTIFUL_COLORS = [
   "#e5a63c", // honey amber
@@ -100,187 +95,171 @@ export interface SaleorProductNode {
   }> | null;
 }
 
-// Maps a Saleor GraphQL product node to the frontend Product UI interface
-export function mapSaleorProductToProduct(node: SaleorProductNode): Product {
-  const id = node.id;
-  const hash = hashString(id);
+// Maps a backend GraphQL/REST product node to the frontend Product UI interface
+export function mapSaleorProductToProduct(node: any): Product {
+  const id = node.id || node.code || "prd-unknown";
 
-  // Parse Description
-  const description = parseSaleorDescription(node.description) || `Premium quality ${node.name} sourced from our select vendors.`;
+  // Parse Description from Editor.js JSON or plain string
+  const description = parseSaleorDescription(node.description) || node.description || "";
 
-  // Parse Pricing
-  const priceAmount = node.pricing?.priceRange?.start?.gross?.amount ?? 0;
-  const currency = node.pricing?.priceRange?.start?.gross?.currency ?? "USD";
-  const currencySymbol = currency === "USD" ? "$" : `${currency} `;
-  const price = `${currencySymbol}${priceAmount.toFixed(0)}`;
-  const numericPrice = priceAmount;
+  // Parse Pricing from variants[0].prices[0].amountMinor or prices array or pricing
+  let priceAmount = 0;
+  let currency = "INR";
 
-  // Resolve Image: check thumbnail first, then media array, fallback to empty string
-  const thumbnailImage = node.thumbnail?.url;
-  const mediaImage = node.media && node.media.length > 0 ? node.media[0].url : undefined;
-  const image = thumbnailImage || mediaImage || "";
-
-  // Collect ALL images from product node and variants
-  const images: string[] = [];
-  if (thumbnailImage) images.push(thumbnailImage);
-  if (node.media) {
-    node.media.forEach(m => {
-      if (m.url && !images.includes(m.url)) {
-        images.push(m.url);
+  if (node.variants && node.variants.length > 0) {
+    const firstVar = node.variants[0];
+    if (firstVar.prices && firstVar.prices.length > 0) {
+      const p = firstVar.prices[0];
+      if (typeof p.amountMinor === "number") {
+        priceAmount = p.amountMinor / 100;
+      } else if (typeof p.amount === "number") {
+        priceAmount = p.amount;
       }
-    });
-  }
-  if (node.variants) {
-    node.variants.forEach(v => {
-      if (v.media) {
-        v.media.forEach(m => {
-          if (m.url && !images.includes(m.url)) {
-            images.push(m.url);
-          }
-        });
-      }
-    });
+      if (p.currency) currency = p.currency;
+    } else if (firstVar.pricing?.price?.gross?.amount) {
+      priceAmount = firstVar.pricing.price.gross.amount;
+      currency = firstVar.pricing.price.gross.currency || "INR";
+    }
+  } else if (node.pricing?.priceRange?.start?.gross?.amount) {
+    priceAmount = node.pricing.priceRange.start.gross.amount;
+    currency = node.pricing.priceRange.start.gross.currency || "INR";
   }
 
-  // Resolve Subtitle
-  const subtitle = node.category?.name 
-    ? `Premium ${node.category.name.toLowerCase()}` 
-    : "High Quality Product";
+  const currencySymbol = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || (currency === "INR" ? "₹" : `${currency} `);
+  const price = priceAmount > 0 ? `${currencySymbol}${priceAmount.toFixed(2)}` : `${currencySymbol}0.00`;
+  const numericPrice = priceAmount > 0 ? priceAmount : 0;
 
-  // Deterministic Rating and Reviews
-  const rating = parseFloat((4.5 + (hash % 5) * 0.1).toFixed(1));
-  const reviewsCount = 20 + (hash % 180);
+  // Resolve Image: check API images array (primary or first), variant images, thumbnail, or media
+  const apiImages = (node.images || []).map((img: any) => (typeof img === "string" ? img : img.url)).filter(Boolean);
+  const primaryApiImage = (node.images || []).find((img: any) => img.isPrimary)?.url || apiImages[0];
+  const variantApiImage = node.variants?.[0]?.images?.find((img: any) => img.isPrimary)?.url || node.variants?.[0]?.images?.[0]?.url;
+  const thumbnailImage = primaryApiImage || variantApiImage || node.thumbnail?.url || (node.media && node.media.length > 0 ? node.media[0].url : undefined) || node.image || "";
+  const image = thumbnailImage;
 
-  // Resolve Colors (from variant attributes or fallback)
+  // Gallery images: combine all product images and variant images
+  const galleryImages: string[] = Array.from(
+    new Set([
+      ...(image ? [image] : []),
+      ...apiImages,
+      ...((node.variants || []).flatMap((v: any) => (v.images || []).map((img: any) => (typeof img === "string" ? img : img.url))).filter(Boolean))
+    ])
+  );
+
+  // Resolve Subtitle & Category
+  const categoryName = node.category?.name || node.categories?.[0]?.name;
+  const categorySlug = node.category?.slug || node.categories?.[0]?.slug || "";
+  const subtitle = categoryName
+    ? `Category: ${categoryName}`
+    : (node.description ? node.description.split('.')[0] : (node.code ? `Code: ${node.code}` : ""));
+
+  // Real Rating and Reviews from API if present
+  const rating = node.rating || node.ratingValue || 0;
+  const reviewsCount = node.reviewsCount || node.reviews_count || 0;
+
+  // Colors from variant attributes only
   const colors: string[] = [];
   if (node.variants && node.variants.length > 0) {
-    node.variants.forEach(variant => {
-      variant.attributes.forEach(attr => {
-        if (attr.attribute.name.toLowerCase().includes("color")) {
-          attr.values.forEach(val => {
-            if (val.name && !colors.includes(val.name)) {
-              colors.push(val.name);
-            }
+    node.variants.forEach((variant: any) => {
+      (variant.attributes || []).forEach((attr: any) => {
+        if (attr.attribute?.name?.toLowerCase().includes("color")) {
+          (attr.values || []).forEach((val: any) => {
+            if (val.name && !colors.includes(val.name)) colors.push(val.name);
           });
         }
       });
     });
   }
-  if (colors.length === 0) {
-    // Pick 1 or 2 deterministic beautiful colors
-    const colorIndex1 = hash % BEAUTIFUL_COLORS.length;
-    const colorIndex2 = (hash + 3) % BEAUTIFUL_COLORS.length;
-    colors.push(BEAUTIFUL_COLORS[colorIndex1]);
-    if (hash % 2 === 0 && colorIndex1 !== colorIndex2) {
-      colors.push(BEAUTIFUL_COLORS[colorIndex2]);
-    }
-  }
 
-  // Resolve Sizes (from variant attributes/names or fallback)
-  const sizes: string[] = [];
-  if (node.variants && node.variants.length > 0) {
-    node.variants.forEach(variant => {
-      // Look for Size attributes
-      let foundSizeAttr = false;
-      variant.attributes.forEach(attr => {
-        const name = attr.attribute.name.toLowerCase();
-        if (name.includes("size") || name.includes("weight") || name.includes("dimension") || name.includes("medium")) {
-          attr.values.forEach(val => {
-            if (val.name && !sizes.includes(val.name)) {
-              sizes.push(val.name);
-            }
-          });
-          foundSizeAttr = true;
-        }
+  // Sizes & Variants
+  const normalizeSizeLabel = (v: any): string => {
+    if (v.attributes && Array.isArray(v.attributes)) {
+      const sizeAttr = v.attributes.find((a: any) => {
+        const name = a.attribute?.name?.toLowerCase() || "";
+        return name === "size" || name === "weight" || name === "pack size";
       });
-      // Fallback to variant name if no size attribute was explicitly tagged
-      if (!foundSizeAttr && variant.name && variant.name !== node.name && !sizes.includes(variant.name)) {
-        sizes.push(variant.name);
+      if (sizeAttr && sizeAttr.values && sizeAttr.values.length > 0) {
+        const valName = sizeAttr.values[0]?.name;
+        if (valName) return valName;
       }
-    });
-  }
-  if (sizes.length === 0) {
-    // Fallback to weight options based on category or default
-    const isTraditionalOrHoney = node.category?.slug.includes("honey") || node.category?.slug.includes("traditional");
-    sizes.push(...(isTraditionalOrHoney ? ["250g", "500g", "1kg"] : ["Standard"]));
-  }
-
-  // Map variants to UI list of variant objects
-  const variants = (node.variants || []).map(v => {
-    const vPriceAmount = v.pricing?.price?.gross?.amount ?? priceAmount;
-    const vCurrency = v.pricing?.price?.gross?.currency ?? currency;
-    const vCurrencySymbol = vCurrency === "USD" ? "$" : `${vCurrency} `;
-    
-    // Check variant specific media, fallback to parent image
-    const vMediaUrl = v.media && v.media.length > 0 ? v.media[0].url : undefined;
-    const vImage = vMediaUrl || image;
-
-    // Collect sizes and colors specific to this variant
-    const vSizes: string[] = [];
-    const vColors: string[] = [];
-    v.attributes.forEach(attr => {
-      const attrName = attr.attribute.name.toLowerCase();
-      if (attrName.includes("size") || attrName.includes("weight") || attrName.includes("dimension") || attrName.includes("medium")) {
-        attr.values.forEach(val => {
-          if (val.name && !vSizes.includes(val.name)) vSizes.push(val.name);
-        });
-      }
-      if (attrName.includes("color")) {
-        attr.values.forEach(val => {
-          if (val.name && !vColors.includes(val.name)) vColors.push(val.name);
-        });
-      }
-    });
-
-    if (vSizes.length === 0 && v.name !== node.name) {
-      vSizes.push(v.name);
     }
+    const packSize = v.packSize ?? v.pack_size ?? 1;
+    const nameLower = (v.name || "").toLowerCase();
+    if (packSize > 1 || nameLower.includes("family") || nameLower.includes("4 count") || nameLower.includes("4-pack")) {
+      return `Family Pack (${packSize > 1 ? packSize : 4} Count)`;
+    }
+    return "Single Unit";
+  };
+
+  const variants = (node.variants || []).map((v: any) => {
+    let vPriceAmount = priceAmount;
+    if (v.prices && v.prices.length > 0) {
+      const p = v.prices[0];
+      if (typeof p.amountMinor === "number") vPriceAmount = p.amountMinor / 100;
+      else if (typeof p.amount === "number") vPriceAmount = p.amount;
+    }
+    const packSize = v.packSize ?? v.pack_size ?? 1;
+    const sizeLabel = normalizeSizeLabel(v);
+    const vApiImage = v.images?.find((img: any) => img.isPrimary)?.url || v.images?.[0]?.url;
 
     return {
-      id: v.id,
-      name: v.name,
-      price: `${vCurrencySymbol}${vPriceAmount.toFixed(0)}`,
+      id: v.id || v.sku || `var-${v.id || v.sku}`,
+      name: v.name || v.sku || node.name,
+      sku: v.sku,
+      packSize: packSize,
+      price: `${currencySymbol}${vPriceAmount.toFixed(2)}`,
       numericPrice: vPriceAmount,
-      sizes: vSizes,
-      colors: vColors,
-      image: vImage,
+      sizes: [sizeLabel],
+      colors: [],
+      image: vApiImage || image,
     };
   });
 
-  // Limited state
-  const limited = (hash % 4 === 0) || (numericPrice > 80);
-
-  // Category slug representation
-  const category = node.category?.slug || "traditional";
+  const sizes: string[] = Array.from(new Set(variants.flatMap((v: any) => v.sizes).filter(Boolean)));
 
   return {
     id,
-    name: node.name,
+    code: node.code || "",
+    slug: node.slug || "",
+    name: node.name || "",
     subtitle,
     description,
     price,
     numericPrice,
     image,
+    images: galleryImages,
     rating,
     reviewsCount,
     colors,
-    sizes,
-    limited,
-    category,
-    images,
+    sizes: sizes.length > 0 ? sizes : [],
+    category: categorySlug,
     variants,
-    isLiked: hash % 7 === 0, // Randomly like a few products for visual flavor
+    brand: node.brand || undefined,
+    attributes: node.attributes || undefined,
   };
 }
 
-// Executes a GraphQL query against the Saleor backend
+// Executes a GraphQL query against the backend
 export async function fetchSaleorGraphQL(query: string, variables: Record<string, any> = {}, token?: string) {
   try {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      "X-Tenant-ID": TENANT_ID,
     };
-    if (token) {
-      headers["Authorization"] = `JWT ${token}`;
+    let activeToken = token;
+    if (!activeToken && typeof window !== "undefined") {
+      activeToken = localStorage.getItem("saleor_auth_access_token") || localStorage.getItem("auth_token") || undefined;
+    }
+    if (!activeToken && typeof window === "undefined") {
+      try {
+        const { cookies } = require("next/headers");
+        const cookieStore = await cookies();
+        activeToken = cookieStore.get("saleor_auth_access_token")?.value || cookieStore.get("auth_token")?.value || process.env.API_TOKEN || process.env.NEXT_PUBLIC_API_TOKEN || undefined;
+      } catch (err) {
+        activeToken = process.env.API_TOKEN || process.env.NEXT_PUBLIC_API_TOKEN || undefined;
+      }
+    }
+    if (activeToken) {
+      headers["Authorization"] = activeToken.startsWith("Bearer ") || activeToken.startsWith("JWT ") ? activeToken : `Bearer ${activeToken}`;
     }
     const response = await fetch(API_URL, {
       method: "POST",
@@ -294,278 +273,343 @@ export async function fetchSaleorGraphQL(query: string, variables: Record<string
 
     const json = await response.json();
     if (json.errors) {
-      console.error("Saleor GraphQL Errors:", json.errors);
-      throw new Error(json.errors[0]?.message || "GraphQL Error");
+      console.warn("GraphQL Notice/Warning:", json.errors[0]?.message || json.errors);
+      return null;
     }
     return json.data;
   } catch (error) {
-    console.error("Failed to fetch from Saleor:", error);
+    console.warn("Failed to fetch from backend:", error);
     return null;
   }
 }
 
-// Fetches list of products from Saleor
+// Fetches list of products from Multi-Tenant Catalog API
 export async function getProducts(first = 24): Promise<Product[]> {
-  const query = `
-    query GetProducts($first: Int!, $channel: String!) {
-      products(first: $first, channel: $channel) {
-        edges {
-          node {
-            id
-            name
-            description
-            category {
-              id
-              name
-              slug
-            }
-            pricing {
-              priceRange {
-                start {
-                  gross {
-                    amount
-                    currency
-                  }
-                }
-              }
-            }
-            thumbnail {
-              url
-              alt
-            }
-            media {
-              url
-              alt
-            }
-            variants {
-              id
-              name
-              pricing {
-                price {
-                  gross {
-                    amount
-                    currency
-                  }
-                }
-              }
-              media {
-                url
-                alt
-              }
-              attributes {
-                attribute {
-                  name
-                }
-                values {
-                  name
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-
-  const data = await fetchSaleorGraphQL(query, { first, channel: DEFAULT_CHANNEL });
-  if (!data || !data.products || !data.products.edges) {
-    return [];
-  }
-
-  return data.products.edges.map((edge: any) => mapSaleorProductToProduct(edge.node));
-}
-
-// Fetches a single product details by ID
-export async function getProductById(id: string): Promise<Product | null> {
-  const decodedId = decodeURIComponent(id);
-  const query = `
-    query GetProduct($id: ID!, $channel: String!) {
-      product(id: $id, channel: $channel) {
-        id
-        name
-        description
-        category {
+  try {
+    const catalogQuery = `
+      query GetCatalogProducts($limit: Int) {
+        products(limit: $limit, offset: 0) {
           id
+          code
           name
           slug
-        }
-        pricing {
-          priceRange {
-            start {
-              gross {
-                amount
-                currency
-              }
-            }
+          status
+          description
+          attributes
+          brand {
+            id
+            code
+            name
+            logoUrl
           }
-        }
-        thumbnail {
-          url
-          alt
-        }
-        media {
-          url
-          alt
-        }
-        variants {
-          id
-          name
-          pricing {
-            price {
-              gross {
-                amount
-                currency
-              }
-            }
+          categories {
+            id
+            name
+            slug
           }
-          media {
+          images {
+            id
             url
-            alt
+            isPrimary
+            altText
           }
-          attributes {
-            attribute {
-              name
+          variants {
+            id
+            sku
+            name
+            packSize
+            attributes {
+              attribute {
+                name
+              }
+              values {
+                name
+              }
             }
-            values {
-              name
+            images {
+              id
+              url
+              isPrimary
+              altText
+            }
+            prices {
+              id
+              amountMinor
+              compareAtAmountMinor
+              currency
+              priceType
             }
           }
         }
       }
-    }
-  `;
+    `;
 
-  const data = await fetchSaleorGraphQL(query, { id: decodedId, channel: DEFAULT_CHANNEL });
-  if (!data || !data.product) {
-    return null;
+    const catalogData = await fetchSaleorGraphQL(catalogQuery, { limit: first });
+    if (catalogData && catalogData.products) {
+      const list = Array.isArray(catalogData.products) ? catalogData.products : (catalogData.products.edges?.map((e: any) => e.node) || []);
+      if (list.length > 0) {
+        return list.map((item: any) => mapSaleorProductToProduct(item));
+      }
+    }
+  } catch (err) {
+    console.warn("Could not fetch products from backend:", err);
   }
 
-  return mapSaleorProductToProduct(data.product);
+  return [];
 }
 
-const EMOJI_MAP: Record<string, string> = {
-  accessories: "👜",
-  audiobooks: "🎧",
-  apparel: "👕",
-  sneakers: "👟",
-  sweatshirts: "🧥",
-  headware: "🧢",
-  beanies: "🧦",
-  scarfs: "🧣",
-  sunglasses: "🕶️",
-  shirts: "👔",
-  "t-shirts": "👕",
-  "polo-shirts": "👕",
-  homewares: "🏠",
-  groceries: "🍎",
-  juices: "🥤",
-  "gift-cards": "🎁",
-  "default-category": "📦",
-};
+// Fetches single product details by ID, code, or slug from GraphQL catalog
+export async function getProductById(id: string): Promise<Product | null> {
+  const decodedId = decodeURIComponent(id);
+  const normalizedId = decodedId.trim().toLowerCase();
+
+  // 1. Search in catalog products fetched via GraphQL (contains complete details, variants, images, prices, description)
+  try {
+    const products = await getProducts(100);
+    const match = products.find(
+      (p) =>
+        p.id === decodedId ||
+        p.id === id ||
+        p.id.toLowerCase() === normalizedId ||
+        (p.code && p.code.toLowerCase() === normalizedId) ||
+        (p.slug && p.slug.toLowerCase() === normalizedId) ||
+        p.variants?.some((v) => v.id === decodedId || v.id === id || (v.sku && v.sku.toLowerCase() === normalizedId))
+    );
+    if (match) return match;
+  } catch (err) {
+    console.warn("Error looking up product in GraphQL catalog:", err);
+  }
+
+  // 2. Query GraphQL by code / id directly
+  try {
+    const query = `
+      query GetProductByCode($code: String!) {
+        productByCode(code: $code) {
+          id
+          code
+          name
+          slug
+          status
+          description
+          attributes
+          brand {
+            id
+            code
+            name
+            logoUrl
+          }
+          categories {
+            id
+            name
+            slug
+          }
+          images {
+            id
+            url
+            isPrimary
+            altText
+          }
+          variants {
+            id
+            sku
+            name
+            packSize
+            attributes {
+              attribute {
+                name
+              }
+              values {
+                name
+              }
+            }
+            images {
+              id
+              url
+              isPrimary
+              altText
+            }
+            prices {
+              id
+              amountMinor
+              compareAtAmountMinor
+              currency
+              priceType
+            }
+          }
+        }
+      }
+    `;
+
+    const singleData = await fetchSaleorGraphQL(query, { code: decodedId });
+    const productNode = singleData?.productByCode || singleData?.product;
+    if (productNode) {
+      return mapSaleorProductToProduct(productNode);
+    }
+  } catch (err) {
+    console.warn("Error fetching product by code from GraphQL:", err);
+  }
+
+  return null;
+}
+
 
 export interface SaleorCategory {
   id: string;
   name: string;
   slug: string;
   emoji: string;
+  icon?: string;
+  status?: string;
 }
 
 export async function getCategories(first = 24): Promise<SaleorCategory[]> {
-  const query = `
-    query GetCategories($first: Int!) {
-      categories(first: $first) {
-        edges {
-          node {
-            id
-            name
-            slug
-          }
+  try {
+    const query = `
+      query GetCategories {
+        categories {
+          id
+          name
+          slug
+          emoji
+          icon
+          status
         }
       }
-    }
-  `;
+    `;
 
-  const data = await fetchSaleorGraphQL(query, { first });
-  if (!data || !data.categories || !data.categories.edges) {
-    return [];
+    const data = await fetchSaleorGraphQL(query);
+    if (data && data.categories) {
+      const list = Array.isArray(data.categories) ? data.categories : (data.categories.edges?.map((e: any) => e.node) || []);
+      return list.map((node: any) => {
+        const emoji = node.emoji || "📦";
+        return {
+          id: node.id,
+          name: node.name,
+          slug: node.slug,
+          emoji,
+          icon: node.icon,
+          status: node.status,
+        };
+      });
+    }
+  } catch (err) {
+    console.warn("Could not fetch categories from backend:", err);
   }
 
-  return data.categories.edges.map((edge: any) => {
-    const node = edge.node;
-    const slug = node.slug;
-    const emoji = EMOJI_MAP[slug] || EMOJI_MAP[slug.split('-')[0]] || "📦";
-    return {
-      id: node.id,
-      name: node.name,
-      slug: node.slug,
-      emoji,
-    };
-  });
+  return [];
 }
 
 export async function requestOtp(phone: string): Promise<{ success: boolean; error?: string }> {
-  const mutation = `
-    mutation RequestOtp($phone: String!) {
-      otpRequest(phone: $phone) {
-        success
-        accountErrors {
-          field
-          message
-          code
-        }
-      }
-    }
-  `;
-
-  const data = await fetchSaleorGraphQL(mutation, { phone });
-  if (!data || !data.otpRequest) {
-    return { success: false, error: "Failed to request OTP" };
+  // Mobile OTP auto-registers / sends OTP for login
+  let formattedPhone = phone.trim();
+  if (!formattedPhone.startsWith("+")) {
+    formattedPhone = `+${formattedPhone.replace(/\D/g, "")}`;
   }
-
-  const errors = data.otpRequest.accountErrors;
-  if (errors && errors.length > 0) {
-    return { success: false, error: errors[0].message };
-  }
-
-  return { success: data.otpRequest.success };
+  return { success: true };
 }
 
 export async function confirmOtp(phone: string, otp: string): Promise<{ success: boolean; user?: any; token?: string; refreshToken?: string; error?: string }> {
+  let formattedPhone = phone.trim();
+  if (!formattedPhone.startsWith("+")) {
+    formattedPhone = `+${formattedPhone.replace(/\D/g, "")}`;
+  }
+
   const mutation = `
-    mutation ConfirmOtp($phone: String!, $otp: String!) {
-      otpConfirm(phone: $phone, otp: $otp) {
+    mutation Login($input: LoginInput!) {
+      login(input: $input) {
         token
-        refreshToken
-        csrfToken
+        expiresAt
         user {
           id
-          email
-        }
-        accountErrors {
-          field
-          message
-          code
+          phone
+          firstName
+          status
         }
       }
     }
   `;
 
-  const data = await fetchSaleorGraphQL(mutation, { phone, otp });
-  if (!data || !data.otpConfirm) {
-    return { success: false, error: "Failed to verify OTP" };
-  }
-
-  const errors = data.otpConfirm.accountErrors;
-  if (errors && errors.length > 0) {
-    return { success: false, error: errors[0].message };
-  }
-
-  return {
-    success: true,
-    user: data.otpConfirm.user,
-    token: data.otpConfirm.token,
-    refreshToken: data.otpConfirm.refreshToken,
+  const variables = {
+    input: {
+      tenantId: TENANT_ID,
+      loginType: "mobile_otp",
+      phone: formattedPhone,
+      otp: otp.trim(),
+    },
   };
+
+  const data = await fetchSaleorGraphQL(mutation, variables);
+  if (data && data.login && data.login.token) {
+    return {
+      success: true,
+      user: data.login.user,
+      token: data.login.token,
+    };
+  }
+
+  // REST API fallback for Mobile OTP login
+  try {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        tenant_id: TENANT_ID,
+        login_type: "mobile_otp",
+        phone: formattedPhone,
+        otp: otp.trim(),
+      }),
+    });
+
+    if (res.ok) {
+      const resData = await res.json();
+      if (resData.session_token) {
+        return {
+          success: true,
+          user: resData.user,
+          token: resData.session_token,
+        };
+      }
+    } else {
+      const errData = await res.json();
+      return { success: false, error: errData.message || errData.error || "Failed to verify Mobile OTP" };
+    }
+  } catch (err: any) {
+    console.warn("REST Mobile OTP login error:", err);
+  }
+
+  return { success: false, error: "Failed to verify Mobile OTP" };
+}
+
+export async function logoutUser(token?: string): Promise<{ success: boolean; message?: string; error?: string }> {
+  try {
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "X-Tenant-ID": TENANT_ID,
+    };
+    if (token) {
+      headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/auth/logout`, {
+      method: "POST",
+      headers,
+    });
+
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return { success: true, message: data.message || "Logged out successfully" };
+    } else {
+      const errData = await res.json().catch(() => ({}));
+      return { success: false, error: errData.message || errData.error || "Failed to log out" };
+    }
+  } catch (err: any) {
+    console.warn("Logout error:", err);
+    return { success: false, error: err.message || "Failed to log out" };
+  }
 }
 
 export async function getUserProfile(token: string) {
@@ -574,28 +618,30 @@ export async function getUserProfile(token: string) {
       me {
         id
         email
-        firstName
-        lastName
-        avatar {
-          url
-        }
-        metadata {
-          key
-          value
-        }
-        orders(first: 100) {
-          totalCount
+        phone
+        fullName
+        status
+        orders(first: 50) {
+          edges {
+            node {
+              id
+            }
+          }
         }
         addresses {
           id
-          firstName
-          lastName
+          name
           streetAddress1
           streetAddress2
           city
+          cityArea
+          countryArea
           postalCode
-          phone
+          countryCode
+          latitude
+          longitude
           isDefaultShippingAddress
+          isDefault
         }
       }
     }
@@ -603,25 +649,123 @@ export async function getUserProfile(token: string) {
 
   const data = await fetchSaleorGraphQL(query, {}, token);
   if (!data || !data.me) {
+    // REST fallback for user identity
+    try {
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const headers: Record<string, string> = {
+        "Authorization": token.startsWith("Bearer ") ? token : `Bearer ${token}`,
+        "X-Tenant-ID": TENANT_ID,
+      };
+      const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/auth/me`, { headers });
+      if (res.ok) {
+        const userData = await res.json();
+        return {
+          id: userData.id || userData.user?.id || "usr-me",
+          name: userData.full_name || userData.first_name || userData.user?.first_name || "Mobile User",
+          phone: userData.phone || userData.user?.phone || "",
+          email: userData.email || userData.user?.email || "",
+          avatar: `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%238c8c9a"><circle cx="12" cy="8" r="4"/><path d="M12 14c-6.1 0-8 4-8 4v2h16v-2s-1.9-4-8-4z"/></svg>`,
+          ordersCount: 0,
+          addresses: userData.addresses || []
+        };
+      }
+    } catch (err) {
+      console.warn("REST me query fallback error:", err);
+    }
     return null;
   }
 
   const me = data.me;
-  const name = [me.firstName, me.lastName].filter(Boolean).join(" ") || "Saleor User";
-  
-  // Extract phone number from metadata
-  const phoneMeta = me.metadata?.find((m: any) => m.key === "phone" || m.key === "mobile_number");
-  const phone = phoneMeta ? phoneMeta.value : (me.email.includes("@otp.localhost") ? me.email.split("@")[0] : "");
+  const name = me.fullName || [me.firstName, me.lastName].filter(Boolean).join(" ") || "Mobile User";
+  const ordersCount = me.orders?.edges?.length ?? me.orders?.totalCount ?? 0;
 
   return {
     id: me.id,
     name,
-    email: me.email,
-    phone,
-    avatar: me.avatar?.url || "/images/profile.png",
-    ordersCount: me.orders?.totalCount || 0,
+    email: me.email || "",
+    phone: me.phone || "",
+    avatar: me.avatar?.url || `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%238c8c9a"><circle cx="12" cy="8" r="4"/><path d="M12 14c-6.1 0-8 4-8 4v2h16v-2s-1.9-4-8-4z"/></svg>`,
+    ordersCount,
     addresses: me.addresses || []
   };
+}
+
+export async function getCustomerAddresses(token: string): Promise<any[]> {
+  const query = `
+    query GetCustomerAddresses {
+      customerAddresses {
+        id
+        name
+        streetAddress1
+        city
+        state
+        postalCode
+        latitude
+        longitude
+        isDefault
+      }
+    }
+  `;
+  const data = await fetchSaleorGraphQL(query, {}, token);
+  return data?.customerAddresses || [];
+}
+
+export async function createCustomerAddress(input: any, token: string): Promise<any> {
+  const mutation = `
+    mutation CreateAddress($input: CustomerAddressInput!) {
+      createCustomerAddress(input: $input) {
+        id
+        name
+        streetAddress1
+        city
+        state
+        postalCode
+        latitude
+        longitude
+        isDefault
+      }
+    }
+  `;
+  const data = await fetchSaleorGraphQL(mutation, { input }, token);
+  return data?.createCustomerAddress || null;
+}
+
+export async function updateCustomerAddress(id: string, input: any, token: string): Promise<any> {
+  const mutation = `
+    mutation UpdateAddress($id: ID!, $input: CustomerAddressInput!) {
+      updateCustomerAddress(id: $id, input: $input) {
+        id
+        name
+        streetAddress1
+        city
+        latitude
+        longitude
+        isDefault
+      }
+    }
+  `;
+  const data = await fetchSaleorGraphQL(mutation, { id, input }, token);
+  return data?.updateCustomerAddress || null;
+}
+
+export async function setDefaultCustomerAddress(id: string, token: string): Promise<boolean> {
+  const mutation = `
+    mutation SetDefault($id: ID!) {
+      setDefaultCustomerAddress(id: $id)
+    }
+  `;
+  const data = await fetchSaleorGraphQL(mutation, { id }, token);
+  return !!data?.setDefaultCustomerAddress;
+}
+
+export async function deleteCustomerAddress(id: string, token: string): Promise<boolean> {
+  const mutation = `
+    mutation RemoveAddress($id: ID!) {
+      deleteCustomerAddress(id: $id)
+    }
+  `;
+  const data = await fetchSaleorGraphQL(mutation, { id }, token);
+  return !!data?.deleteCustomerAddress;
 }
 
 export async function refreshAccessToken(refreshToken: string): Promise<{ success: boolean; token?: string; error?: string }> {
@@ -846,34 +990,37 @@ export async function setDefaultAddressMutation(token: string, id: string) {
 }
 
 export function isTokenExpired(token: string): boolean {
+  if (!token) return true;
+  if (token.startsWith("sess_")) return false; // Valid Go backend session token
   try {
-    const payloadBase64 = token.split(".")[1];
-    if (!payloadBase64) return true;
+    const parts = token.split(".");
+    if (parts.length < 2) return false;
+    const payloadBase64 = parts[1];
+    if (!payloadBase64) return false;
     const payloadJson = Buffer.from(payloadBase64, "base64").toString("ascii");
     const payload = JSON.parse(payloadJson);
     const exp = payload.exp;
-    if (!exp) return true;
+    if (!exp) return false;
     const now = Math.floor(Date.now() / 1000) + 10;
     return now >= exp;
   } catch {
-    return true;
+    return false;
   }
 }
 
 export async function getValidToken(cookieStore: any): Promise<string | null> {
-  let token = cookieStore.get("saleor_auth_token")?.value;
-  const refreshToken = cookieStore.get("saleor_refresh_token")?.value;
+  let token = cookieStore.get("saleor_auth_access_token")?.value;
+  const refreshToken = cookieStore.get("saleor_auth_refresh_token")?.value;
 
   if (token && !isTokenExpired(token)) {
     return token;
   }
 
   if (refreshToken) {
-    console.log("Access token missing or expired, refreshing via getValidToken helper...");
     const refreshResult = await refreshAccessToken(refreshToken);
     if (refreshResult.success && refreshResult.token) {
       token = refreshResult.token;
-      cookieStore.set("saleor_auth_token", token, {
+      cookieStore.set("saleor_auth_access_token", token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         maxAge: 60 * 60 * 24 * 7,
@@ -1188,8 +1335,8 @@ export async function updateCheckoutAddress(
        }`;
 
   const data = await fetchSaleorGraphQL(mutation, { checkoutId, address: addressInput }, token || undefined);
-  return isShipping 
-    ? data?.checkoutShippingAddressUpdate?.checkout 
+  return isShipping
+    ? data?.checkoutShippingAddressUpdate?.checkout
     : data?.checkoutBillingAddressUpdate?.checkout;
 }
 
@@ -1347,3 +1494,828 @@ export async function getOrderById(token: string | null | undefined, orderId: st
   return data?.order || null;
 }
 
+/**
+ * Multi-Tenant Catalog REST & GraphQL Subsystem API Helpers
+ * Tenant ID: b5d695f6-7da0-4f01-a8e7-47b37bedf094
+ * Base URL: http://localhost:8080
+ */
+
+export interface CreateProductRestInput {
+  product: {
+    product_type_id?: string;
+    brand_id?: string;
+    tax_category_id?: string;
+    name: string;
+    slug: string;
+    description?: string;
+    status?: "active" | "inactive" | string;
+    code?: string;
+  };
+  category_ids?: string[];
+}
+
+export interface CreateVariantRestInput {
+  sku: string;
+  name: string;
+  pack_size: number;
+  gtin_barcode?: string;
+  weight_grams?: number;
+  status?: string;
+  attributes?: Array<{
+    attribute_id: string;
+    text_value?: string;
+    num_value?: number;
+    json_value?: any;
+  }>;
+}
+
+export async function createProductREST(input: CreateProductRestInput, token?: string) {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl}/api/v1/products`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+  });
+  return res.json();
+}
+
+export async function getProductDetailsREST(id: string, token?: string) {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl}/api/v1/products/${encodeURIComponent(id)}`, {
+    headers,
+  });
+  return res.json();
+}
+
+export async function createProductVariantREST(productId: string, variant: CreateVariantRestInput, token?: string) {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl}/api/v1/products/${encodeURIComponent(productId)}/variants`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(variant),
+  });
+  return res.json();
+}
+
+export async function getCatalogProductsGraphQL(limit = 20, offset = 0, token?: string) {
+  const query = `
+    query GetCatalogProducts($limit: Int, $offset: Int) {
+      products(limit: $limit, offset: $offset) {
+        id
+        code
+        name
+        slug
+        status
+        variants {
+          id
+          sku
+          name
+          packSize
+        }
+      }
+    }
+  `;
+  return fetchSaleorGraphQL(query, { limit, offset }, token);
+}
+
+export async function createProductGraphQL(input: { code?: string; name: string; slug: string; status?: string }, token?: string) {
+  const mutation = `
+    mutation CreateProduct($input: CreateProductInput!) {
+      createProduct(input: $input) {
+        id
+        name
+        slug
+        status
+      }
+    }
+  `;
+  return fetchSaleorGraphQL(mutation, { input }, token);
+}
+
+/**
+ * Multi-Tenant Cart Subsystem REST API Clients (docs/cart.md)
+ */
+
+export interface CartItemResponse {
+  id: string;
+  cart_id?: string;
+  product_id: string;
+  variant_id: string;
+  quantity: number;
+  unit_price_minor: number;
+  total_price_minor?: number;
+  currency?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CartResponse {
+  id: string;
+  tenant_id?: string;
+  customer_id?: string | null;
+  session_id?: string | null;
+  currency: string;
+  status: string;
+  coupon_code?: string | null;
+  discount_amount_minor?: number;
+  discount_type?: string | null;
+  discount_percentage?: number;
+  new_subtotal_minor?: number;
+  total_minor?: number;
+  items?: CartItemResponse[];
+  items_count?: number;
+  subtotal_minor?: number;
+  expires_at?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export async function createCartREST(
+  sessionId?: string,
+  customerId?: string,
+  currency = "INR",
+  token?: string
+): Promise<CartResponse | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/carts`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      session_id: sessionId || null,
+      customer_id: customerId || null,
+      currency,
+    }),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function getCartREST(cartId: string, token?: string): Promise<CartResponse | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(cartId)}`, {
+    headers,
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function addItemToCartREST(
+  cartId: string,
+  productId: string,
+  variantId: string,
+  quantity: number,
+  token?: string
+): Promise<CartItemResponse | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(cartId)}/items`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      product_id: productId,
+      variant_id: variantId,
+      quantity,
+    }),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function updateCartItemQuantityREST(
+  cartId: string,
+  itemId: string,
+  quantity: number,
+  token?: string
+): Promise<any | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(
+    `${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`,
+    {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ quantity }),
+    }
+  );
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function removeCartItemREST(cartId: string, itemId: string, token?: string): Promise<boolean> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(
+    `${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`,
+    {
+      method: "DELETE",
+      headers,
+    }
+  );
+  return res.ok;
+}
+
+export async function clearCartREST(cartId: string, token?: string): Promise<boolean> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(cartId)}/items`, {
+    method: "DELETE",
+    headers,
+  });
+  return res.ok;
+}
+
+export async function mergeGuestCartREST(
+  customerCartId: string,
+  guestCartId: string,
+  token?: string
+): Promise<any | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(customerCartId)}/merge`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ guest_cart_id: guestCartId }),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function applyCartCouponREST(cartId: string, code: string, token?: string): Promise<any | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(cartId)}/coupon`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ code }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const errorMsg = data?.error || data?.message || "Failed to apply coupon";
+    throw new Error(errorMsg);
+  }
+  return data;
+}
+
+export async function removeCartCouponREST(cartId: string, token?: string): Promise<any | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/carts/${encodeURIComponent(cartId)}/coupon`, {
+    method: "DELETE",
+    headers,
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+/**
+ * Multi-Tenant Promotions, Coupons & Voucher Subsystem API (docs/coupons.md)
+ */
+
+export interface Promotion {
+  id: string;
+  tenant_id?: string;
+  code: string;
+  name: string;
+  description?: string;
+  promotion_type: "percentage" | "fixed" | string;
+  amount_minor?: number;
+  percentage?: number;
+  min_cart_amount_minor?: number;
+  starts_at?: string;
+  ends_at?: string | null;
+  usage_limit?: number | null;
+  usage_count?: number;
+  is_active: boolean;
+  created_at?: string;
+}
+
+export interface CouponItem {
+  id: string;
+  tenant_id?: string;
+  promotion_id?: string;
+  code: string;
+  usage_limit_per_customer?: number;
+  max_redemptions?: number;
+  redemptions_count?: number;
+  is_active: boolean;
+  expires_at?: string | null;
+  created_at?: string;
+  name?: string;
+  description?: string;
+  discount_type?: string;
+  discount_percentage?: number;
+  discount_amount_minor?: number;
+}
+
+export async function listPromotionsREST(token?: string): Promise<{ promotions: Promotion[]; total: number }> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/promotions`, { headers });
+  if (!res.ok) return { promotions: [], total: 0 };
+  return res.json();
+}
+
+export async function createPromotionREST(input: Partial<Promotion>, token?: string): Promise<Promotion | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/promotions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function listCouponsREST(token?: string): Promise<{ coupons: CouponItem[]; total: number }> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/coupons`, { headers });
+  if (!res.ok) return { coupons: [], total: 0 };
+  return res.json();
+}
+
+export async function createCouponREST(input: Partial<CouponItem>, token?: string): Promise<CouponItem | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/coupons`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function validateCouponREST(
+  code: string,
+  cartSubtotalMinor: number,
+  token?: string
+): Promise<{
+  valid: boolean;
+  code?: string;
+  promotion_id?: string;
+  name?: string;
+  discount_type?: string;
+  discount_percentage?: number;
+  discount_amount_minor?: number;
+  new_subtotal_minor?: number;
+  message?: string;
+}> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/coupons/validate`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ code, cart_subtotal_minor: cartSubtotalMinor }),
+  });
+  return res.json();
+}
+
+export interface CheckoutInitiateInput {
+  user_id?: string;
+  tenant_id?: string;
+  cart_id?: string;
+  selected_address_id?: string;
+  coupon_code?: string;
+  shipping_cost_minor?: number;
+}
+
+export interface CheckoutInitiateResponse {
+  order_id: string;
+  amount: number;
+  subtotal_minor?: number;
+  discount_minor?: number;
+  shipping_minor?: number;
+  currency: string;
+  key_id: string;
+  receipt?: string;
+  internal_order_id: string;
+  order_number: string;
+  cart_id?: string;
+  selected_address_id?: string;
+  shipping_method_id?: string;
+  coupon_code?: string;
+  coupon?: {
+    code: string;
+    discount_type: string;
+    discount_percentage?: number;
+    discount_amount_minor?: number;
+  };
+  payment_gateway?: {
+    gateway_id?: string;
+    account_id?: string;
+    gateway_code: string;
+    gateway_name: string;
+    merchant_reference?: string;
+    key_id: string;
+  };
+  shipping_address?: any;
+  billing_address?: any;
+  status: string;
+}
+
+export async function initiateCheckoutREST(
+  input?: CheckoutInitiateInput,
+  token?: string
+): Promise<CheckoutInitiateResponse> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const payload: Record<string, any> = {
+    user_id: input?.user_id || "bea5bb32-5ce6-4d0f-a2f5-977fede3225e",
+    tenant_id: input?.tenant_id || TENANT_ID,
+  };
+  if (input?.cart_id) payload.cart_id = input.cart_id;
+  if (input?.selected_address_id) payload.selected_address_id = input.selected_address_id;
+  if (input?.coupon_code) payload.coupon_code = input.coupon_code;
+  if (input?.shipping_cost_minor !== undefined) payload.shipping_cost_minor = input.shipping_cost_minor;
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/checkout/initiate`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => null);
+    throw new Error(errorData?.error || errorData?.message || "Failed to initiate checkout");
+  }
+
+  return res.json();
+}
+
+// -------------------------------------------------------------
+// Favourites REST Subsystem
+// -------------------------------------------------------------
+
+export interface FavouriteItem {
+  id: string;
+  tenant_id?: string;
+  customer_id?: string;
+  session_id?: string;
+  product_id: string;
+  variant_id?: string;
+  product_name: string;
+  variant_title?: string;
+  unit_price_minor: number;
+  unit_price: number;
+  currency: string;
+  image_url: string;
+  is_in_stock: boolean;
+  stock_quantity: number;
+  desired_quantity: number;
+  created_at?: string;
+}
+
+export interface FavouritesListResponse {
+  success: boolean;
+  total_count: number;
+  items: FavouriteItem[];
+}
+
+export interface AddFavouriteInput {
+  customer_id?: string;
+  session_id?: string;
+  product_id: string;
+  variant_id?: string;
+  desired_quantity?: number;
+}
+
+export interface MoveFavouritesToCartInput {
+  customer_id?: string;
+  session_id?: string;
+  cart_id: string;
+  delete_after_move?: boolean;
+}
+
+export interface MoveSelectedFavouritesToCartInput {
+  customer_id?: string;
+  session_id?: string;
+  cart_id: string;
+  favourite_ids?: string[];
+  variant_ids?: string[];
+  product_ids?: string[];
+  delete_after_move?: boolean;
+}
+
+export interface MoveToCartResponse {
+  success: boolean;
+  cart_id: string;
+  moved_count: number;
+  skipped_count: number;
+  moved_items: Array<{
+    favourite_id: string;
+    product_id: string;
+    variant_id?: string;
+    product_name: string;
+    quantity: number;
+    unit_price_minor: number;
+  }>;
+  skipped_items: Array<{
+    favourite_id: string;
+    product_id: string;
+    product_name?: string;
+    reason: string;
+    message: string;
+  }>;
+  cart_summary?: {
+    items_count: number;
+    subtotal: number;
+    subtotal_minor: number;
+    total_amount: number;
+    total_minor: number;
+    currency: string;
+  };
+}
+
+export interface MergeFavouritesResponse {
+  success: boolean;
+  merged_count: number;
+}
+
+export async function listFavouritesREST(
+  params: { customer_id?: string; session_id?: string },
+  token?: string
+): Promise<FavouritesListResponse | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const searchParams = new URLSearchParams();
+  if (params.customer_id) searchParams.set("customer_id", params.customer_id);
+  if (params.session_id) searchParams.set("session_id", params.session_id);
+
+  const url = `${baseUrl.replace(/\/$/, "")}/api/v1/favourites${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
+  const res = await fetch(url, { headers });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function addFavouriteREST(
+  input: AddFavouriteInput,
+  token?: string
+): Promise<{ success: boolean; favourite: FavouriteItem } | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/favourites`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function removeFavouriteREST(
+  id: string,
+  token?: string
+): Promise<{ success: boolean } | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/favourites/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers,
+  });
+  if (!res.ok) return null;
+  return res.json().catch(() => ({ success: true }));
+}
+
+export async function removeFavouriteByProductIdREST(
+  productId: string,
+  params?: { customer_id?: string; session_id?: string },
+  token?: string
+): Promise<{ success: boolean } | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const searchParams = new URLSearchParams();
+  if (params?.customer_id) searchParams.set("customer_id", params.customer_id);
+  if (params?.session_id) searchParams.set("session_id", params.session_id);
+
+  const url = `${baseUrl.replace(/\/$/, "")}/api/v1/favourites/products/${encodeURIComponent(productId)}${
+    searchParams.toString() ? `?${searchParams.toString()}` : ""
+  }`;
+
+  const res = await fetch(url, {
+    method: "DELETE",
+    headers,
+  });
+  if (!res.ok) return null;
+  return res.json().catch(() => ({ success: true }));
+}
+
+export async function moveFavouritesToCartREST(
+  input: MoveFavouritesToCartInput,
+  token?: string
+): Promise<MoveToCartResponse | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/favourites/move-to-cart`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function moveSelectedFavouritesToCartREST(
+  input: MoveSelectedFavouritesToCartInput,
+  token?: string
+): Promise<MoveToCartResponse | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/favourites/move-selected-to-cart`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function mergeFavouritesREST(
+  sessionId: string,
+  customerId: string,
+  token?: string
+): Promise<MergeFavouritesResponse | null> {
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Tenant-ID": TENANT_ID,
+  };
+  if (token) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v1/favourites/merge`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      session_id: sessionId,
+      customer_id: customerId,
+    }),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}

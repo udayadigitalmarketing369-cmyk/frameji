@@ -186,6 +186,24 @@
   opacity: 0.8;
 }
 
+.editBtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 0.2s ease;
+}
+
+.editBtn:hover {
+  opacity: 0.8;
+}
+
 .backdrop {
   position: fixed;
   top: 0;
@@ -369,27 +387,5 @@
 @media (min-width: 1024px) {
   .mainContent {
     padding: 0 32px 130px 32px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .setDefaultBtn {
-    color: var(--text-secondary);
-  }
-  .setDefaultBtn:hover {
-    color: var(--text-primary);
-  }
-  .textInput {
-    background-color: var(--background);
-    border-color: rgba(var(--white-rgb), 0.08);
-  }
-  .addressCard {
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-  .addressCardDefault {
-    border-color: var(--foreground);
-  }
-  .formCard {
-    border-color: rgba(var(--white-rgb), 0.03);
   }
 }

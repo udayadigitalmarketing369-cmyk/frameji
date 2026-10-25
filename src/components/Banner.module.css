@@ -131,16 +131,3 @@
     top: 0;
   }
 }
-
-@media (prefers-color-scheme: dark) {
-  .title {
-    color: #ffffff;
-  }
-  .shopButton {
-    background-color: #1c1c24;
-    color: #ffffff;
-  }
-  .arrowIcon {
-    color: #ffffff;
-  }
-}

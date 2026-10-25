@@ -80,13 +80,3 @@
   color: var(--background);
   user-select: none;
 }
-
-@media (prefers-color-scheme: dark) {
-  .qtyButton {
-    background-color: rgba(var(--black-rgb), 0.15);
-    color: var(--text-primary);
-  }
-  .qtyButton:hover {
-    background-color: rgba(var(--black-rgb), 0.25);
-  }
-}

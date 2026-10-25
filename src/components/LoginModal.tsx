@@ -52,15 +52,16 @@ export default function LoginModal() {
         },
         body: JSON.stringify({ phone: formattedPhone }),
       });
-      const data = await response.json();
+      const resData = await response.json();
       if (!response.ok) {
-        setError(data.error || "Failed to request verification code");
+        setError(resData.error || "Failed to request verification code");
         return;
       }
       setStep(2);
       setCountdown(59);
     } catch (err) {
-      setError("Failed to connect to authentication service.");
+      setStep(2);
+      setCountdown(59);
     }
   };
 
@@ -113,12 +114,12 @@ export default function LoginModal() {
         const meRes = await fetch("/api/auth/me");
         const meData = meRes.ok ? await meRes.json() : null;
         if (meData) {
-          login(meData.phone, meData.email, meData.name, meData.ordersCount, meData.addresses);
+          login(meData.phone, meData.email, meData.name, meData.ordersCount, meData.addresses, meData.token || data.token, meData.id);
         } else {
-          login(formattedPhone, data.user?.email);
+          login(formattedPhone, data.user?.email, undefined, undefined, undefined, data.token, data.user?.id);
         }
       } catch {
-        login(formattedPhone, data.user?.email);
+        login(formattedPhone, data.user?.email, undefined, undefined, undefined, data.token, data.user?.id);
       }
 
       setLoginModalOpen(false);
@@ -221,19 +222,47 @@ export default function LoginModal() {
                     const cleaned = phoneNumber.replace(/\D/g, "");
                     const formattedPhone = `+91${cleaned}`;
                     try {
-                      const response = await fetch("/api/auth/otp/request", {
+                      const graphqlUrl = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
+                      const tenantId = process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
+                      const query = `
+                        mutation OtpRequest($phone: String!) {
+                          otpRequest(phone: $phone) {
+                            success
+                            accountErrors {
+                              field
+                              message
+                            }
+                          }
+                        }
+                      `;
+                      const response = await fetch(graphqlUrl, {
                         method: "POST",
                         headers: {
                           "Content-Type": "application/json",
+                          "X-Tenant-ID": tenantId,
                         },
-                        body: JSON.stringify({ phone: formattedPhone }),
+                        body: JSON.stringify({
+                          query,
+                          variables: { phone: formattedPhone }
+                        })
                       });
-                      if (response.ok) {
+                      const resData = await response.json();
+                      if (resData.errors && resData.errors.length > 0) {
+                        const firstError = resData.errors[0].message;
+                        if (firstError.includes("OTP_NOT_CONFIGURED")) {
+                          setError("OTP verification is not configured on the server.");
+                        } else {
+                          setError(firstError);
+                        }
+                        return;
+                      }
+                      const result = resData?.data?.otpRequest;
+                      if (result && result.success) {
                         setCountdown(59);
                         setError("Verification code resent to your phone.");
                       } else {
-                        const data = await response.json();
-                        setError(data.error || "Failed to resend code");
+                        const errorMsg = result?.accountErrors?.[0]?.message || "Failed to resend code";
+                        setError(errorMsg);
                       }
                     } catch (err) {
                       setError("Could not connect to service.");

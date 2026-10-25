@@ -147,20 +147,3 @@
     text-align: center;
   }
 }
-
-/* Dark mode configurations */
-@media (prefers-color-scheme: dark) {
-  @media (min-width: 768px) {
-    .footer {
-      background-color: #121214;
-      border-top-color: rgba(var(--white-rgb), 0.03);
-    }
-    .logoBadge {
-      background-color: var(--white);
-      color: var(--black);
-    }
-    .bottomRow {
-      border-top-color: rgba(var(--white-rgb), 0.04);
-    }
-  }
-}

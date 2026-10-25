@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,15 +8,37 @@ import { Heart, ShoppingCart, Plus, Minus } from "lucide-react";
 import styles from "./ProductCard.module.css";
 import { Product } from "@/data/products";
 import { useCart } from "@/context/CartContext";
+import {
+  ACTIVE_PRODUCT_CARD_HOVER_STYLE,
+  ProductCardHoverStyle,
+  getProductCardHoverClass,
+  normalizeProductCardHoverStyle,
+} from "@/config/cardStyles";
 
 interface ProductCardProps {
   product: Product;
+  hoverStyle?: ProductCardHoverStyle;
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+export default function ProductCard({ product, hoverStyle }: ProductCardProps) {
   const router = useRouter();
-  const [liked, setLiked] = useState(product.isLiked || false);
-  const { cartItems, addToCart, updateQuantity } = useCart();
+  const { cartItems, addToCart, updateQuantity, isFavourite, toggleFavourite } = useCart();
+  const liked = isFavourite(product.id) || product.isLiked || false;
+
+  // Optional URL search param override for instant browser testing (?cardHover=slide-vertical, etc.)
+  const [urlHoverStyle, setUrlHoverStyle] = useState<ProductCardHoverStyle | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const param = new URLSearchParams(window.location.search).get("cardHover");
+      if (param) {
+        setUrlHoverStyle(normalizeProductCardHoverStyle(param));
+      }
+    }
+  }, []);
+
+  const effectiveHoverStyle = urlHoverStyle || normalizeProductCardHoverStyle(hoverStyle || ACTIVE_PRODUCT_CARD_HOVER_STYLE);
+  const hoverClass = styles[getProductCardHoverClass(effectiveHoverStyle)] || "";
 
   const defaultVariant = product.variants?.[0];
   const variantId = defaultVariant?.id || product.id;
@@ -55,10 +77,10 @@ export default function ProductCard({ product }: ProductCardProps) {
     }
   };
 
-  const handleLike = (e: React.MouseEvent) => {
+  const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    setLiked(!liked);
+    await toggleFavourite(product.id, variantId, product.name);
   };
 
   const handleNavigate = (e: React.MouseEvent) => {
@@ -74,7 +96,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   };
 
   return (
-    <div className={styles.card}>
+    <div className={`${styles.card} ${hoverClass}`}>
       <Link 
         href={`/product/${product.id}`} 
         className={styles.cardLink}

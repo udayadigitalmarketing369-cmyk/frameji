@@ -6,6 +6,8 @@ import Image from "next/image";
 import MobileContainer from "@/components/MobileContainer";
 import ProductDetailsHeader from "@/components/ProductDetailsHeader";
 import BottomNav from "@/components/BottomNav";
+import { getCategories, getProducts, SaleorCategory } from "@/services/saleor";
+import { Product } from "@/data/products";
 import { ArrowUpRight, Loader2 } from "lucide-react";
 import styles from "./page.module.css";
 
@@ -23,35 +25,37 @@ export default function CategoriesV2Page() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([
-      fetch("/api/categories").then((res) => res.json()),
-      fetch("/api/products").then((res) => res.json())
-    ])
-      .then(([categoriesData, productsData]) => {
-        if (Array.isArray(categoriesData) && Array.isArray(productsData)) {
-          const GRID_CLASSES = [styles.heroCard, styles.tallCard, styles.squareCard1, styles.tallCard2];
+    async function loadCollections() {
+      try {
+        const [fetchedCategories, fetchedProducts] = await Promise.all([
+          getCategories(50),
+          getProducts(100),
+        ]);
+
+        const GRID_CLASSES = [styles.heroCard, styles.tallCard, styles.squareCard1, styles.tallCard2];
+        
+        const mapped: CollectionData[] = fetchedCategories.map((c: SaleorCategory, index: number) => {
+          const categoryProducts = fetchedProducts.filter((p: Product) => p.category === c.slug);
+          const count = categoryProducts.length;
+          const image = categoryProducts[0]?.image || "";
           
-          const mapped: CollectionData[] = categoriesData.map((c, index) => {
-            const categoryProducts = productsData.filter((p) => p.category === c.slug);
-            const count = categoryProducts.length;
-            const image = categoryProducts[0]?.image || ""; // first product image or empty
-            
-            return {
-              id: c.slug,
-              name: c.name,
-              count: count === 1 ? "1 Item" : `${count} Items`,
-              image,
-              gridClass: GRID_CLASSES[index % GRID_CLASSES.length]
-            };
-          });
-          setCollections(mapped);
-        }
+          return {
+            id: c.slug || c.id,
+            name: c.name,
+            count: count === 1 ? "1 Item" : `${count} Items`,
+            image,
+            gridClass: GRID_CLASSES[index % GRID_CLASSES.length]
+          };
+        });
+        setCollections(mapped);
+      } catch (err) {
+        console.error("Failed to fetch collections:", err);
+      } finally {
         setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Failed to fetch collections client-side:", err);
-        setLoading(false);
-      });
+      }
+    }
+
+    loadCollections();
   }, []);
 
   const handleSelect = (id: string) => {

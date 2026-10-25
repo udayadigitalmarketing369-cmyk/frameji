@@ -20,11 +20,6 @@
   height: 100%;
 }
 
-.card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
-}
-
 .imageWrapper {
   position: relative;
   width: 100%;
@@ -40,10 +35,98 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.3s ease;
+  transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+  will-change: transform;
 }
 
-.card:hover .productImage {
+/* ==========================================================================
+   Product Card Hover Animation Styles
+   ========================================================================== */
+
+/* 1. Slide Image Vertically */
+.card.hoverSlideVertical {
+  transition: transform 0.35s cubic-bezier(0.25, 1, 0.5, 1), box-shadow 0.35s ease;
+}
+
+.card.hoverSlideVertical:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.08);
+}
+
+.card.hoverSlideVertical .productImage {
+  transition: transform 0.45s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.card.hoverSlideVertical:hover .productImage {
+  transform: scale(1.08) translateY(-8px);
+}
+
+/* 2. Slide Image Horizontally */
+.card.hoverSlideHorizontal {
+  transition: transform 0.35s cubic-bezier(0.25, 1, 0.5, 1), box-shadow 0.35s ease;
+}
+
+.card.hoverSlideHorizontal:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.08);
+}
+
+.card.hoverSlideHorizontal .productImage {
+  transition: transform 0.45s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.card.hoverSlideHorizontal:hover .productImage {
+  transform: scale(1.08) translateX(-8px);
+}
+
+/* 3. Enlarge Entire Card */
+.card.hoverEnlargeCard {
+  transition: transform 0.35s cubic-bezier(0.34, 1.45, 0.64, 1), box-shadow 0.35s ease;
+  position: relative;
+  z-index: 1;
+}
+
+.card.hoverEnlargeCard:hover {
+  transform: scale(1.045) translateY(-5px);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.12);
+  z-index: 10;
+}
+
+.card.hoverEnlargeCard .productImage {
+  transition: transform 0.35s ease;
+}
+
+.card.hoverEnlargeCard:hover .productImage {
+  transform: scale(1.03);
+}
+
+/* 4. Nil (No Hover Animation / Static) */
+.card.hoverNil {
+  transition: none !important;
+  transform: none !important;
+}
+
+.card.hoverNil:hover {
+  transform: none !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.02) !important;
+}
+
+.card.hoverNil .productImage {
+  transition: none !important;
+  transform: none !important;
+}
+
+.card.hoverNil:hover .productImage {
+  transform: none !important;
+}
+
+/* Default Fallback Hover (if no specific modifier class is present) */
+.card:not(.hoverNil):not(.hoverSlideVertical):not(.hoverSlideHorizontal):not(.hoverEnlargeCard):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+}
+
+.card:not(.hoverNil):not(.hoverSlideVertical):not(.hoverSlideHorizontal):not(.hoverEnlargeCard):hover .productImage {
   transform: scale(1.03);
 }
 
@@ -214,29 +297,7 @@
   color: #ffffff;
   min-width: 12px;
   text-align: center;
-}
-
-@media (prefers-color-scheme: dark) {
-  .likeButton {
-    background-color: #1c1c24;
-    border-color: rgba(255, 255, 255, 0.03);
-  }
-  .expanded {
-    background-color: var(--foreground);
-  }
-  .quantityText {
-    color: var(--background);
-  }
-  .qtyButton {
-    background: rgba(0, 0, 0, 0.12);
-    color: var(--text-primary);
-  }
-  .qtyButton:hover {
-    background-color: rgba(0, 0, 0, 0.2);
-  }
-}
-
-.imagePlaceholder {
+}.imagePlaceholder {
   width: 100%;
   height: 100%;
   background-color: var(--input-bg);

@@ -27,9 +27,3 @@
     0 0 0 2px var(--background),
     0 0 0 4px var(--foreground);
 }
-
-@media (prefers-color-scheme: dark) {
-  .colorSwatch {
-    border-color: rgba(var(--white-rgb), 0.1);
-  }
-}

@@ -6,6 +6,7 @@ import ProductDetailsHeader from "@/components/ProductDetailsHeader";
 import ProductCard from "@/components/ProductCard";
 import BottomNav from "@/components/BottomNav";
 import { Product } from "@/data/products";
+import { getProducts } from "@/services/saleor";
 import { Search, Loader2, X } from "lucide-react";
 import styles from "./page.module.css";
 
@@ -16,27 +17,28 @@ export default function ExploreProductsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Read category from window search parameters client-side
+    let cat: string | null = null;
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      const cat = params.get("category");
+      cat = params.get("category");
       if (cat) {
         setSelectedCategory(cat);
       }
     }
 
-    fetch("/api/products")
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setProducts(data);
-        }
+    async function loadProducts() {
+      try {
+        const fetchedProducts = await getProducts(50);
+        setProducts(fetchedProducts);
+      } catch (err) {
+        console.error("Failed to fetch products:", err);
+        setProducts([]);
+      } finally {
         setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Failed to fetch products client-side:", err);
-        setLoading(false);
-      });
+      }
+    }
+
+    loadProducts();
   }, []);
 
   const filteredProducts = products.filter((product) => {
@@ -113,13 +115,6 @@ export default function ExploreProductsPage() {
           <div className={styles.grid}>
             {filteredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
-            ))}
-            {/* Visual duplications to match length of layout */}
-            {searchQuery === "" && !selectedCategory && products.slice(3, 4).map((product) => (
-              <ProductCard key={`${product.id}-dup-1`} product={{...product, id: product.id}} />
-            ))}
-            {searchQuery === "" && !selectedCategory && products.slice(3, 4).map((product) => (
-              <ProductCard key={`${product.id}-dup-2`} product={{...product, id: product.id}} />
             ))}
           </div>
         ) : (

@@ -45,15 +45,7 @@
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: -0.2px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .iconButton {
-    border-color: rgba(var(--white-rgb), 0.03);
-  }
-}
-
-.cartBadge {
+}.cartBadge {
   position: absolute;
   top: -4px;
   right: -4px;
