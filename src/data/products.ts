@@ -1,3 +1,6 @@
+import productsJson from "./products.json";
+import categoriesJson from "./categories.json";
+
 export interface ProductVariant {
   id: string;
   name: string;
@@ -19,13 +22,17 @@ export interface ProductBrand {
 
 export interface ProductAttributes {
   emoji?: string;
-  is_gluten_free?: boolean;
-  is_organic?: boolean;
-  is_vegan?: boolean;
   origin?: string;
-  shelf_life?: string;
-  storage_temp?: string;
   [key: string]: any;
+}
+
+export interface PhotoRequirement {
+  mode: "single" | "multiple";
+  minPhotos: number;
+  maxPhotos: number;
+  maxFileSizeMB: number;
+  acceptedFormats: string[];
+  label: string;
 }
 
 export interface Product {
@@ -43,6 +50,9 @@ export interface Product {
   sizes: string[];
   limited?: boolean;
   category?: string;
+  categories?: string[];
+  frameType?: "single" | "collage";
+  photoRequirement?: PhotoRequirement;
   images?: string[];
   variants?: ProductVariant[];
   code?: string;
@@ -51,4 +61,38 @@ export interface Product {
   attributes?: ProductAttributes;
 }
 
-export const PRODUCTS: Product[] = [];
+export interface LocalCategory {
+  id: string;
+  name: string;
+  slug: string;
+  emoji: string;
+  status?: string;
+}
+
+export const LOCAL_CATEGORIES: LocalCategory[] = categoriesJson as LocalCategory[];
+
+export const PRODUCTS: Product[] = (productsJson as any[]).map((item) => {
+  const firstVariant = item.variants?.[0];
+  return {
+    id: item.id,
+    code: item.code,
+    name: item.name,
+    slug: item.slug,
+    subtitle: item.subtitle,
+    description: item.description,
+    price: firstVariant?.price || item.price || "₹0.00",
+    numericPrice: firstVariant?.numericPrice ?? item.numericPrice ?? 0,
+    image: item.image || firstVariant?.image || "",
+    rating: item.rating ?? 4.8,
+    reviewsCount: item.reviewsCount ?? 0,
+    colors: item.colors || [],
+    sizes: item.sizes || [],
+    limited: Boolean(item.limited),
+    category: item.category,
+    categories: item.categories || [],
+    frameType: item.frameType || "single",
+    photoRequirement: item.photoRequirement,
+    images: item.images || [],
+    variants: item.variants || [],
+  };
+});

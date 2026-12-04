@@ -13,9 +13,9 @@ import styles from "./page.module.css";
 
 const PRICE_RANGES = [
   { id: "all", label: "All Prices" },
-  { id: "under-10", label: `Under ${CURRENCY_SYMBOL}10` },
-  { id: "10-20", label: `${CURRENCY_SYMBOL}10 - ${CURRENCY_SYMBOL}20` },
-  { id: "over-20", label: `Over ${CURRENCY_SYMBOL}20` },
+  { id: "under-1000", label: `Under ${CURRENCY_SYMBOL}1,000` },
+  { id: "1000-2000", label: `${CURRENCY_SYMBOL}1,000 - ${CURRENCY_SYMBOL}2,000` },
+  { id: "over-2000", label: `Over ${CURRENCY_SYMBOL}2,000` },
 ];
 
 export default function ProductsV2Page() {
@@ -89,14 +89,14 @@ export default function ProductsV2Page() {
     if (presetId === "all") {
       setMinPrice(0);
       setMaxPrice(maxCatalogPrice);
-    } else if (presetId === "under-10") {
+    } else if (presetId === "under-1000") {
       setMinPrice(0);
-      setMaxPrice(10);
-    } else if (presetId === "10-20") {
-      setMinPrice(10);
-      setMaxPrice(20);
-    } else if (presetId === "over-20") {
-      setMinPrice(20);
+      setMaxPrice(1000);
+    } else if (presetId === "1000-2000") {
+      setMinPrice(1000);
+      setMaxPrice(2000);
+    } else if (presetId === "over-2000") {
+      setMinPrice(2000);
       setMaxPrice(maxCatalogPrice);
     }
   };
@@ -115,7 +115,10 @@ export default function ProductsV2Page() {
 
   const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === "all" || product.category === selectedCategory;
+    const matchesCategory =
+      selectedCategory === "all" ||
+      product.category?.toLowerCase() === selectedCategory.toLowerCase() ||
+      product.categories?.includes(selectedCategory);
     const matchesSize = selectedSize === "All" || product.sizes.includes(selectedSize);
     const matchesPrice = product.numericPrice >= minPrice && product.numericPrice <= maxPrice;
 

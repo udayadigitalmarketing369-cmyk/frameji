@@ -43,7 +43,10 @@ export default function ExploreProductsPage() {
 
   const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = !selectedCategory || product.category === selectedCategory;
+    const matchesCategory =
+      !selectedCategory ||
+      product.category?.toLowerCase() === selectedCategory.toLowerCase() ||
+      product.categories?.includes(selectedCategory);
     return matchesSearch && matchesCategory;
   });
 

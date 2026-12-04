@@ -1,4 +1,4 @@
-import { Product } from "@/data/products";
+import { Product, PRODUCTS, LOCAL_CATEGORIES } from "@/data/products";
 import { Console } from "console";
 
 const API_URL = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_SALEOR_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
@@ -283,171 +283,31 @@ export async function fetchSaleorGraphQL(query: string, variables: Record<string
   }
 }
 
-// Fetches list of products from Multi-Tenant Catalog API
+// Fetches list of products from local JSON catalog
 export async function getProducts(first = 24): Promise<Product[]> {
-  try {
-    const catalogQuery = `
-      query GetCatalogProducts($limit: Int) {
-        products(limit: $limit, offset: 0) {
-          id
-          code
-          name
-          slug
-          status
-          description
-          attributes
-          brand {
-            id
-            code
-            name
-            logoUrl
-          }
-          categories {
-            id
-            name
-            slug
-          }
-          images {
-            id
-            url
-            isPrimary
-            altText
-          }
-          variants {
-            id
-            sku
-            name
-            packSize
-            attributes {
-              attribute {
-                name
-              }
-              values {
-                name
-              }
-            }
-            images {
-              id
-              url
-              isPrimary
-              altText
-            }
-            prices {
-              id
-              amountMinor
-              compareAtAmountMinor
-              currency
-              priceType
-            }
-          }
-        }
-      }
-    `;
-
-    const catalogData = await fetchSaleorGraphQL(catalogQuery, { limit: first });
-    if (catalogData && catalogData.products) {
-      const list = Array.isArray(catalogData.products) ? catalogData.products : (catalogData.products.edges?.map((e: any) => e.node) || []);
-      if (list.length > 0) {
-        return list.map((item: any) => mapSaleorProductToProduct(item));
-      }
-    }
-  } catch (err) {
-    console.warn("Could not fetch products from backend:", err);
-  }
-
-  return [];
+  return PRODUCTS.slice(0, first);
 }
 
-// Fetches single product details by ID, code, or slug from GraphQL catalog
+// Fetches single product details by ID, code, or slug from local JSON catalog
 export async function getProductById(id: string): Promise<Product | null> {
   const decodedId = decodeURIComponent(id);
   const normalizedId = decodedId.trim().toLowerCase();
 
-  // 1. Search in catalog products fetched via GraphQL (contains complete details, variants, images, prices, description)
-  try {
-    const products = await getProducts(100);
-    const match = products.find(
-      (p) =>
-        p.id === decodedId ||
-        p.id === id ||
-        p.id.toLowerCase() === normalizedId ||
-        (p.code && p.code.toLowerCase() === normalizedId) ||
-        (p.slug && p.slug.toLowerCase() === normalizedId) ||
-        p.variants?.some((v) => v.id === decodedId || v.id === id || (v.sku && v.sku.toLowerCase() === normalizedId))
-    );
-    if (match) return match;
-  } catch (err) {
-    console.warn("Error looking up product in GraphQL catalog:", err);
-  }
-
-  // 2. Query GraphQL by code / id directly
-  try {
-    const query = `
-      query GetProductByCode($code: String!) {
-        productByCode(code: $code) {
-          id
-          code
-          name
-          slug
-          status
-          description
-          attributes
-          brand {
-            id
-            code
-            name
-            logoUrl
-          }
-          categories {
-            id
-            name
-            slug
-          }
-          images {
-            id
-            url
-            isPrimary
-            altText
-          }
-          variants {
-            id
-            sku
-            name
-            packSize
-            attributes {
-              attribute {
-                name
-              }
-              values {
-                name
-              }
-            }
-            images {
-              id
-              url
-              isPrimary
-              altText
-            }
-            prices {
-              id
-              amountMinor
-              compareAtAmountMinor
-              currency
-              priceType
-            }
-          }
-        }
-      }
-    `;
-
-    const singleData = await fetchSaleorGraphQL(query, { code: decodedId });
-    const productNode = singleData?.productByCode || singleData?.product;
-    if (productNode) {
-      return mapSaleorProductToProduct(productNode);
-    }
-  } catch (err) {
-    console.warn("Error fetching product by code from GraphQL:", err);
-  }
+  const match = PRODUCTS.find(
+    (p) =>
+      p.id === decodedId ||
+      p.id === id ||
+      p.id.toLowerCase() === normalizedId ||
+      (p.code && p.code.toLowerCase() === normalizedId) ||
+      (p.slug && p.slug.toLowerCase() === normalizedId) ||
+      p.variants?.some(
+        (v) =>
+          v.id === decodedId ||
+          v.id === id ||
+          (v.sku && v.sku.toLowerCase() === normalizedId)
+      )
+  );
+  if (match) return match;
 
   return null;
 }
@@ -463,40 +323,13 @@ export interface SaleorCategory {
 }
 
 export async function getCategories(first = 24): Promise<SaleorCategory[]> {
-  try {
-    const query = `
-      query GetCategories {
-        categories {
-          id
-          name
-          slug
-          emoji
-          icon
-          status
-        }
-      }
-    `;
-
-    const data = await fetchSaleorGraphQL(query);
-    if (data && data.categories) {
-      const list = Array.isArray(data.categories) ? data.categories : (data.categories.edges?.map((e: any) => e.node) || []);
-      return list.map((node: any) => {
-        const emoji = node.emoji || "📦";
-        return {
-          id: node.id,
-          name: node.name,
-          slug: node.slug,
-          emoji,
-          icon: node.icon,
-          status: node.status,
-        };
-      });
-    }
-  } catch (err) {
-    console.warn("Could not fetch categories from backend:", err);
-  }
-
-  return [];
+  return LOCAL_CATEGORIES.slice(0, first).map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    slug: cat.slug,
+    emoji: cat.emoji || "🖼️",
+    status: cat.status || "active",
+  }));
 }
 
 export async function requestOtp(phone: string): Promise<{ success: boolean; error?: string }> {

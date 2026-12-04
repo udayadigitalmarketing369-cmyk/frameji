@@ -115,11 +115,37 @@ export default function CartSidebar() {
                       </button>
                     </div>
 
-                    {/* Description Details */}
+                      {/* Description Details */}
                     <div className={styles.itemInfo}>
                       <h3 className={styles.itemName}>{item.name}</h3>
                       <p className={styles.itemSubtitle}>{item.subtitle}</p>
                       <span className={styles.itemSize}>{item.size}</span>
+                      {item.uploadedPhotos && item.uploadedPhotos.length > 0 && (
+                        <div style={{ marginTop: 6, marginBottom: 4 }}>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: "#16a34a", display: "block", marginBottom: 4 }}>
+                            {item.uploadedPhotos.length} photo{item.uploadedPhotos.length === 1 ? "" : "s"} attached
+                          </span>
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                            {item.uploadedPhotos.slice(0, 4).map((p, idx) =>
+                              p.dataUrl ? (
+                                <img
+                                  key={p.id || idx}
+                                  src={p.dataUrl}
+                                  alt={p.name}
+                                  width={28}
+                                  height={28}
+                                  style={{ borderRadius: 4, objectFit: "cover", border: "1px solid rgba(0,0,0,0.1)" }}
+                                />
+                              ) : null
+                            )}
+                            {item.uploadedPhotos.length > 4 && (
+                              <span style={{ fontSize: 10, fontWeight: 700, alignSelf: "center", color: "var(--text-secondary)" }}>
+                                +{item.uploadedPhotos.length - 4}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       
                       <div className={styles.priceRow}>
                         <span className={styles.itemPrice}>{item.price}</span>

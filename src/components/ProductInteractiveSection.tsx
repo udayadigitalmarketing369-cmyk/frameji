@@ -5,7 +5,8 @@ import Image from "next/image";
 import { Star, Plus, Minus } from "lucide-react";
 import FavoriteButton from "./FavoriteButton";
 import DetailsAddToCart from "./DetailsAddToCart";
-import { Product, ProductVariant } from "@/data/products";
+import PhotoUploader, { UploadedPhoto } from "./PhotoUploader";
+import { Product, ProductVariant, PhotoRequirement } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import layoutStyles from "@/app/product/[id]/page.module.css";
 import styles from "./ProductInteractiveSection.module.css";
@@ -27,6 +28,19 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
   const [selectedSize, setSelectedSize] = useState<string>("");
   const [selectedColor, setSelectedColor] = useState<string>("");
   const [displayPrice, setDisplayPrice] = useState<string>(product.price);
+  const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhoto[]>([]);
+
+  const photoRequirement: PhotoRequirement = product.photoRequirement || {
+    mode: product.frameType === "collage" ? "multiple" : "single",
+    minPhotos: 1,
+    maxPhotos: product.frameType === "collage" ? 6 : 1,
+    maxFileSizeMB: 2,
+    acceptedFormats: ["image/jpeg", "image/png", "image/webp"],
+    label:
+      product.frameType === "collage"
+        ? "Upload multiple photos (max 2MB each)"
+        : "Upload 1 photo (max 2MB)",
+  };
 
   // Initialize selected options based on variants
   useEffect(() => {
@@ -220,7 +234,7 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
           {/* Sizes Selector */}
           {product.sizes && product.sizes.length > 0 && (
             <div className={layoutStyles.optionSection}>
-              <h4 className={layoutStyles.optionLabel}>Weight / Option</h4>
+              <h4 className={layoutStyles.optionLabel}>Frame Size</h4>
               <div className={styles.sizesRow}>
                 {product.sizes.map((size) => {
                   const isActive = selectedSize === size;
@@ -240,6 +254,14 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
           )}
         </div>
 
+        {/* Customer Photo Upload */}
+        <PhotoUploader
+          frameType={product.frameType}
+          requirement={photoRequirement}
+          photos={uploadedPhotos}
+          onChange={setUploadedPhotos}
+        />
+
         {/* Add to Cart Actions */}
         <div className={layoutStyles.actionContainer}>
           <DetailsAddToCart
@@ -251,6 +273,8 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
             image={selectedVariant?.image || product.image || ""}
             size={selectedSize}
             color={selectedColor}
+            uploadedPhotos={uploadedPhotos}
+            minPhotosRequired={photoRequirement.minPhotos}
           />
         </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import styles from "./Footer.module.css";
 
@@ -10,10 +11,12 @@ export default function Footer() {
       <div className={styles.container}>
         {/* Brand Column */}
         <div className={styles.brandCol}>
-          <div className={styles.logoBadge}>G</div>
-          <h4 className={styles.brandTitle}>Gubera Shop</h4>
+          <div >
+            <Image src="/logo/logo.png" alt="Frameji Logo" width={100} height={25} />
+          </div>
+          {/* <h4 className={styles.brandTitle}>Frameji</h4> */}
           <p className={styles.tagline}>
-            Premium organic honey, dry fish varieties, traditional foods and spices.
+            Custom handcrafted single and collage photo frames in curated sizes. Upload your memories and let us frame them beautifully.
           </p>
         </div>
 
@@ -72,20 +75,20 @@ export default function Footer() {
           <ul className={styles.contactList}>
             <li>
               <span className={styles.contactLabel}>Email:</span>
-              <a href="mailto:asha.royden@example.com" className={styles.contactValue}>
-                asha.royden@example.com
+              <a href="mailto:hello@frameji.com" className={styles.contactValue}>
+                hello@frameji.com
               </a>
             </li>
             <li>
               <span className={styles.contactLabel}>Phone:</span>
-              <a href="tel:+12345678900" className={styles.contactValue}>
-                +1 (234) 567-8900
+              <a href="tel:+919876543210" className={styles.contactValue}>
+                +91 98765 43210
               </a>
             </li>
             <li>
               <span className={styles.contactLabel}>Store Address:</span>
               <span className={styles.contactValue}>
-                12 Traditional Street, Madurai, Tamil Nadu, India
+                42 Gallery Lane, Indiranagar, Bengaluru, India
               </span>
             </li>
           </ul>
@@ -94,7 +97,7 @@ export default function Footer() {
 
       <div className={styles.bottomRow}>
         <span className={styles.copyright}>
-          © {new Date().getFullYear()} Gubera Shop. All rights reserved. Built for Asha Royden.
+          © {new Date().getFullYear()} Frameji. All rights reserved.
         </span>
       </div>
     </footer>

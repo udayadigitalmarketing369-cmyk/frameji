@@ -37,9 +37,9 @@ export async function POST(request: Request) {
 
     // 2. Step A: Update email/contact on checkout (mandatory for completing checkout on Saleor)
     if (!token) {
-      // Generate clean guest email address from contact phone number (e.g. +91 99999 99999 -> 919999999999@gubera.com)
+      // Generate clean guest email address from contact phone number (e.g. +91 99999 99999 -> 919999999999@frameji.com)
       const cleanPhone = phone.replace(/[^0-9]/g, "");
-      const guestEmail = `${cleanPhone || "guest"}_${Date.now()}@gubera.com`;
+      const guestEmail = `${cleanPhone || "guest"}_${Date.now()}@frameji.com`;
       await updateCheckoutEmail(undefined, checkout.id, guestEmail);
     }
 

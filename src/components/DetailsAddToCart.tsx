@@ -4,6 +4,8 @@ import React from "react";
 import { Plus, Minus } from "lucide-react";
 import styles from "./DetailsAddToCart.module.css";
 import { useCart } from "@/context/CartContext";
+import { useToast } from "@/context/ToastContext";
+import type { UploadedPhoto } from "./PhotoUploader";
 
 interface DetailsAddToCartProps {
   id: string;
@@ -14,6 +16,8 @@ interface DetailsAddToCartProps {
   image: string;
   size: string;
   color: string;
+  uploadedPhotos?: UploadedPhoto[];
+  minPhotosRequired?: number;
 }
 
 export default function DetailsAddToCart({
@@ -25,8 +29,11 @@ export default function DetailsAddToCart({
   image,
   size,
   color,
+  uploadedPhotos = [],
+  minPhotosRequired = 0,
 }: DetailsAddToCartProps) {
   const { cartItems, addToCart, updateQuantity } = useCart();
+  const { showToast } = useToast();
 
   // Find if this specific variant is already in the cart
   const cartItem = cartItems.find((i) => i.id === variantId);
@@ -34,6 +41,13 @@ export default function DetailsAddToCart({
 
   const handleIncrement = () => {
     if (quantity === 0) {
+      if (minPhotosRequired > 0 && uploadedPhotos.length < minPhotosRequired) {
+        showToast(
+          `Please upload at least ${minPhotosRequired} photo${minPhotosRequired === 1 ? "" : "s"} (max 2MB each) before adding to cart.`,
+          "warning"
+        );
+        return;
+      }
       addToCart({
         id: variantId,
         variantId,
@@ -44,7 +58,9 @@ export default function DetailsAddToCart({
         image: image || "!",
         size,
         color,
+        uploadedPhotos,
       });
+      showToast(`${name} added to cart!`, "success");
     } else {
       updateQuantity(variantId, size, color, quantity + 1);
     }

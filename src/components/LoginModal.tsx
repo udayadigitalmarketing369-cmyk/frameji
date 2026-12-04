@@ -153,8 +153,10 @@ export default function LoginModal() {
 
         {/* Title and Logo */}
         <div className={styles.header}>
-          <div className={styles.logoBadge}>G</div>
-          <h3 className={styles.title}>Gubera Shop</h3>
+          <div >
+            <img src="/logo/logo.png" alt="Frameji" width={100} height={25} style={{ objectFit: "contain" }} />
+          </div>
+          <br />
           <p className={styles.subtitle}>
             {step === 1 ? "Enter your phone number to sign in or register" : "Verify code sent to your phone"}
           </p>
@@ -186,9 +188,9 @@ export default function LoginModal() {
               <ChevronRight size={16} />
             </button>
 
-            <p className={styles.testHint}>
+            {/* <p className={styles.testHint}>
               Hint: Enter any 10-digit number & check backend console logs for OTP code.
-            </p>
+            </p> */}
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className={styles.form}>

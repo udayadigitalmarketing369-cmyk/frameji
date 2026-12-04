@@ -53,6 +53,10 @@ export default function ProductCard({ product, hoverStyle }: ProductCardProps) {
     e.stopPropagation();
     e.preventDefault();
     if (quantity === 0) {
+      if (product.photoRequirement && product.photoRequirement.minPhotos > 0) {
+        router.push(`/product/${product.id}`);
+        return;
+      }
       addToCart({
         id: variantId,
         variantId,

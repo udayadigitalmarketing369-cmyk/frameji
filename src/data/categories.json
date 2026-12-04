@@ -1,0 +1,45 @@
+[
+  {
+    "id": "cat-single",
+    "name": "Single Frames",
+    "slug": "single-frames",
+    "emoji": "🖼️",
+    "status": "active"
+  },
+  {
+    "id": "cat-collage",
+    "name": "Collage Frames",
+    "slug": "collage-frames",
+    "emoji": "🧩",
+    "status": "active"
+  },
+  {
+    "id": "cat-wooden",
+    "name": "Wooden Frames",
+    "slug": "wooden-frames",
+    "emoji": "🪵",
+    "status": "active"
+  },
+  {
+    "id": "cat-metal",
+    "name": "Minimal Metal",
+    "slug": "minimal-metal",
+    "emoji": "✨",
+    "status": "active"
+  },
+  {
+    "id": "cat-tabletop",
+    "name": "Tabletop",
+    "slug": "tabletop-frames",
+    "emoji": "🪑",
+    "status": "active"
+  },
+  {
+    "id": "cat-gallery",
+    "name": "Gallery Sets",
+    "slug": "gallery-sets",
+    "emoji": "🏛️",
+    "status": "active"
+  }
+]
+

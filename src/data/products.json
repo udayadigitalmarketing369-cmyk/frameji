@@ -1,0 +1,492 @@
+[
+  {
+    "id": "frm-single-classic-walnut",
+    "code": "FRM-SW-001",
+    "name": "Classic Walnut Single Frame",
+    "slug": "classic-walnut-single-frame",
+    "subtitle": "Single Photo • Solid Walnut",
+    "description": "Handcrafted solid walnut wood photo frame with crystal-clear anti-glare acrylic glass and acid-free mat board. Ideal for portraits, travel shots, and cherished keepsakes.",
+    "category": "Single Frames",
+    "categories": ["single-frames", "wooden-frames"],
+    "frameType": "single",
+    "photoRequirement": {
+      "mode": "single",
+      "minPhotos": 1,
+      "maxPhotos": 1,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 1 photo (max 2MB)"
+    },
+    "rating": 4.9,
+    "reviewsCount": 142,
+    "limited": false,
+    "colors": ["#5d3c26", "#1f1f24", "#c89d66"],
+    "sizes": ["5x7 in", "8x10 in", "12x16 in"],
+    "image": "/images/frames/single-walnut.svg",
+    "images": [
+      "/images/frames/single-walnut.svg",
+      "/images/frames/single-black.svg",
+      "/images/frames/single-oak.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-sw-5x7-walnut",
+        "sku": "FRM-SW-5X7-WLN",
+        "name": "5x7 in • Walnut",
+        "numericPrice": 699,
+        "price": "₹699.00",
+        "sizes": ["5x7 in"],
+        "colors": ["#5d3c26"],
+        "image": "/images/frames/single-walnut.svg"
+      },
+      {
+        "id": "var-sw-8x10-walnut",
+        "sku": "FRM-SW-8X10-WLN",
+        "name": "8x10 in • Walnut",
+        "numericPrice": 999,
+        "price": "₹999.00",
+        "sizes": ["8x10 in"],
+        "colors": ["#5d3c26"],
+        "image": "/images/frames/single-walnut.svg"
+      },
+      {
+        "id": "var-sw-12x16-walnut",
+        "sku": "FRM-SW-12X16-WLN",
+        "name": "12x16 in • Walnut",
+        "numericPrice": 1499,
+        "price": "₹1499.00",
+        "sizes": ["12x16 in"],
+        "colors": ["#5d3c26"],
+        "image": "/images/frames/single-walnut.svg"
+      },
+      {
+        "id": "var-sw-8x10-black",
+        "sku": "FRM-SW-8X10-BLK",
+        "name": "8x10 in • Matte Black",
+        "numericPrice": 999,
+        "price": "₹999.00",
+        "sizes": ["8x10 in"],
+        "colors": ["#1f1f24"],
+        "image": "/images/frames/single-black.svg"
+      },
+      {
+        "id": "var-sw-8x10-oak",
+        "sku": "FRM-SW-8X10-OAK",
+        "name": "8x10 in • Natural Oak",
+        "numericPrice": 949,
+        "price": "₹949.00",
+        "sizes": ["8x10 in"],
+        "colors": ["#c89d66"],
+        "image": "/images/frames/single-oak.svg"
+      }
+    ]
+  },
+  {
+    "id": "frm-single-minimal-metal",
+    "code": "FRM-SM-002",
+    "name": "Sleek Minimal Metal Frame",
+    "slug": "sleek-minimal-metal-frame",
+    "subtitle": "Single Photo • Brushed Aluminum",
+    "description": "Ultra-slim anodized aluminum profile with gallery-grade backing. Designed for modern interiors, studio prints, and crisp black-and-white photography.",
+    "category": "Minimal Metal",
+    "categories": ["single-frames", "minimal-metal"],
+    "frameType": "single",
+    "photoRequirement": {
+      "mode": "single",
+      "minPhotos": 1,
+      "maxPhotos": 1,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 1 photo (max 2MB)"
+    },
+    "rating": 4.8,
+    "reviewsCount": 98,
+    "limited": false,
+    "colors": ["#1f1f24", "#d4af37", "#c5cdd8"],
+    "sizes": ["4x6 in", "8x12 in", "16x20 in"],
+    "image": "/images/frames/single-black.svg",
+    "images": [
+      "/images/frames/single-black.svg",
+      "/images/frames/single-gold.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-sm-4x6-black",
+        "sku": "FRM-SM-4X6-BLK",
+        "name": "4x6 in • Matte Black",
+        "numericPrice": 599,
+        "price": "₹599.00",
+        "sizes": ["4x6 in"],
+        "colors": ["#1f1f24"],
+        "image": "/images/frames/single-black.svg"
+      },
+      {
+        "id": "var-sm-8x12-black",
+        "sku": "FRM-SM-8X12-BLK",
+        "name": "8x12 in • Matte Black",
+        "numericPrice": 1099,
+        "price": "₹1099.00",
+        "sizes": ["8x12 in"],
+        "colors": ["#1f1f24"],
+        "image": "/images/frames/single-black.svg"
+      },
+      {
+        "id": "var-sm-16x20-gold",
+        "sku": "FRM-SM-16X20-GLD",
+        "name": "16x20 in • Brushed Gold",
+        "numericPrice": 1899,
+        "price": "₹1899.00",
+        "sizes": ["16x20 in"],
+        "colors": ["#d4af37"],
+        "image": "/images/frames/single-gold.svg"
+      },
+      {
+        "id": "var-sm-8x12-silver",
+        "sku": "FRM-SM-8X12-SLV",
+        "name": "8x12 in • Champagne Silver",
+        "numericPrice": 1099,
+        "price": "₹1099.00",
+        "sizes": ["8x12 in"],
+        "colors": ["#c5cdd8"],
+        "image": "/images/frames/single-black.svg"
+      }
+    ]
+  },
+  {
+    "id": "frm-collage-trio-story",
+    "code": "FRM-CT-003",
+    "name": "Trio Story 3-Photo Collage",
+    "slug": "trio-story-3-photo-collage",
+    "subtitle": "3-Photo Collage • Panoramic Mat",
+    "description": "Tell a three-part visual story in one seamless frame. Features three precision-cut mat openings with easy-load swivel tabs on the back.",
+    "category": "Collage Frames",
+    "categories": ["collage-frames", "wooden-frames"],
+    "frameType": "collage",
+    "photoRequirement": {
+      "mode": "multiple",
+      "minPhotos": 3,
+      "maxPhotos": 3,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 3 photos (max 2MB each)"
+    },
+    "rating": 4.9,
+    "reviewsCount": 215,
+    "limited": true,
+    "colors": ["#5d3c26", "#f4f4f6", "#1f1f24"],
+    "sizes": ["10x18 in (3x 4x6)", "12x24 in (3x 5x7)"],
+    "image": "/images/frames/collage-3.svg",
+    "images": [
+      "/images/frames/collage-3.svg",
+      "/images/frames/single-walnut.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-ct-10x18-walnut",
+        "sku": "FRM-CT-10X18-WLN",
+        "name": "10x18 in • Walnut",
+        "numericPrice": 1399,
+        "price": "₹1399.00",
+        "sizes": ["10x18 in (3x 4x6)"],
+        "colors": ["#5d3c26"],
+        "image": "/images/frames/collage-3.svg"
+      },
+      {
+        "id": "var-ct-12x24-walnut",
+        "sku": "FRM-CT-12X24-WLN",
+        "name": "12x24 in • Walnut",
+        "numericPrice": 1799,
+        "price": "₹1799.00",
+        "sizes": ["12x24 in (3x 5x7)"],
+        "colors": ["#5d3c26"],
+        "image": "/images/frames/collage-3.svg"
+      },
+      {
+        "id": "var-ct-10x18-white",
+        "sku": "FRM-CT-10X18-WHT",
+        "name": "10x18 in • Pure White",
+        "numericPrice": 1399,
+        "price": "₹1399.00",
+        "sizes": ["10x18 in (3x 4x6)"],
+        "colors": ["#f4f4f6"],
+        "image": "/images/frames/collage-3.svg"
+      }
+    ]
+  },
+  {
+    "id": "frm-collage-quad-grid",
+    "code": "FRM-CQ-004",
+    "name": "Quad Grid 4-Photo Collage",
+    "slug": "quad-grid-4-photo-collage",
+    "subtitle": "4-Photo Collage • Symmetrical Grid",
+    "description": "Balanced 2x2 square collage frame crafted for Instagram moments, family milestones, and seasonal snapshots. Includes wall-mount hardware.",
+    "category": "Collage Frames",
+    "categories": ["collage-frames", "gallery-sets"],
+    "frameType": "collage",
+    "photoRequirement": {
+      "mode": "multiple",
+      "minPhotos": 4,
+      "maxPhotos": 4,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 4 photos (max 2MB each)"
+    },
+    "rating": 4.7,
+    "reviewsCount": 89,
+    "limited": false,
+    "colors": ["#1f1f24", "#c89d66", "#f4f4f6"],
+    "sizes": ["14x14 in (4x 5x5)", "18x18 in (4x 6x6)"],
+    "image": "/images/frames/collage-4.svg",
+    "images": [
+      "/images/frames/collage-4.svg",
+      "/images/frames/single-oak.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-cq-14x14-black",
+        "sku": "FRM-CQ-14X14-BLK",
+        "name": "14x14 in • Matte Black",
+        "numericPrice": 1599,
+        "price": "₹1599.00",
+        "sizes": ["14x14 in (4x 5x5)"],
+        "colors": ["#1f1f24"],
+        "image": "/images/frames/collage-4.svg"
+      },
+      {
+        "id": "var-cq-18x18-oak",
+        "sku": "FRM-CQ-18X18-OAK",
+        "name": "18x18 in • Classic Oak",
+        "numericPrice": 1999,
+        "price": "₹1999.00",
+        "sizes": ["18x18 in (4x 6x6)"],
+        "colors": ["#c89d66"],
+        "image": "/images/frames/collage-4.svg"
+      }
+    ]
+  },
+  {
+    "id": "frm-collage-family-6",
+    "code": "FRM-CF-005",
+    "name": "Heritage 6-Photo Collage",
+    "slug": "heritage-6-photo-collage",
+    "subtitle": "6-Photo Collage • Mixed Orientation",
+    "description": "Showcase six favorite memories in a curated mix of portrait and landscape openings. Shatterproof acrylic front keeps your photos protected for years.",
+    "category": "Collage Frames",
+    "categories": ["collage-frames", "wooden-frames", "gallery-sets"],
+    "frameType": "collage",
+    "photoRequirement": {
+      "mode": "multiple",
+      "minPhotos": 6,
+      "maxPhotos": 6,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 6 photos (max 2MB each)"
+    },
+    "rating": 4.9,
+    "reviewsCount": 176,
+    "limited": true,
+    "colors": ["#5d3c26", "#1f1f24"],
+    "sizes": ["16x22 in (6x 4x6)", "20x28 in (6x 5x7)"],
+    "image": "/images/frames/collage-6.svg",
+    "images": [
+      "/images/frames/collage-6.svg",
+      "/images/frames/collage-4.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-cf-16x22-walnut",
+        "sku": "FRM-CF-16X22-WLN",
+        "name": "16x22 in • Walnut",
+        "numericPrice": 2199,
+        "price": "₹2199.00",
+        "sizes": ["16x22 in (6x 4x6)"],
+        "colors": ["#5d3c26"],
+        "image": "/images/frames/collage-6.svg"
+      },
+      {
+        "id": "var-cf-20x28-black",
+        "sku": "FRM-CF-20X28-BLK",
+        "name": "20x28 in • Matte Black",
+        "numericPrice": 2699,
+        "price": "₹2699.00",
+        "sizes": ["20x28 in (6x 5x7)"],
+        "colors": ["#1f1f24"],
+        "image": "/images/frames/collage-6.svg"
+      }
+    ]
+  },
+  {
+    "id": "frm-single-tabletop-oak",
+    "code": "FRM-ST-006",
+    "name": "Nordic Oak Tabletop Frame",
+    "slug": "nordic-oak-tabletop-frame",
+    "subtitle": "Single Photo • Easel Stand Included",
+    "description": "Warm natural oak frame with a sturdy fold-out easel stand for desks, bedside tables, and bookshelves. Can also be wall-mounted vertically or horizontally.",
+    "category": "Tabletop",
+    "categories": ["single-frames", "tabletop-frames", "wooden-frames"],
+    "frameType": "single",
+    "photoRequirement": {
+      "mode": "single",
+      "minPhotos": 1,
+      "maxPhotos": 1,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 1 photo (max 2MB)"
+    },
+    "rating": 4.8,
+    "reviewsCount": 64,
+    "limited": false,
+    "colors": ["#c89d66", "#f4f4f6", "#5d3c26"],
+    "sizes": ["4x6 in", "5x7 in", "6x8 in"],
+    "image": "/images/frames/single-oak.svg",
+    "images": [
+      "/images/frames/single-oak.svg",
+      "/images/frames/single-walnut.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-st-4x6-oak",
+        "sku": "FRM-ST-4X6-OAK",
+        "name": "4x6 in • Natural Oak",
+        "numericPrice": 549,
+        "price": "₹549.00",
+        "sizes": ["4x6 in"],
+        "colors": ["#c89d66"],
+        "image": "/images/frames/single-oak.svg"
+      },
+      {
+        "id": "var-st-5x7-oak",
+        "sku": "FRM-ST-5X7-OAK",
+        "name": "5x7 in • Natural Oak",
+        "numericPrice": 699,
+        "price": "₹699.00",
+        "sizes": ["5x7 in"],
+        "colors": ["#c89d66"],
+        "image": "/images/frames/single-oak.svg"
+      },
+      {
+        "id": "var-st-6x8-walnut",
+        "sku": "FRM-ST-6X8-WLN",
+        "name": "6x8 in • Walnut",
+        "numericPrice": 849,
+        "price": "₹849.00",
+        "sizes": ["6x8 in"],
+        "colors": ["#5d3c26"],
+        "image": "/images/frames/single-walnut.svg"
+      }
+    ]
+  },
+  {
+    "id": "frm-collage-gallery-9",
+    "code": "FRM-CG-007",
+    "name": "Grand Gallery 9-Photo Collage",
+    "slug": "grand-gallery-9-photo-collage",
+    "subtitle": "9-Photo Collage • Statement Wall Piece",
+    "description": "Transform any living room wall into a personal art gallery. Holds up to 9 photos (minimum 6) in a crisp 3x3 architectural grid.",
+    "category": "Gallery Sets",
+    "categories": ["collage-frames", "gallery-sets", "minimal-metal"],
+    "frameType": "collage",
+    "photoRequirement": {
+      "mode": "multiple",
+      "minPhotos": 6,
+      "maxPhotos": 9,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 6 to 9 photos (max 2MB each)"
+    },
+    "rating": 5.0,
+    "reviewsCount": 53,
+    "limited": true,
+    "colors": ["#1f1f24", "#d4af37"],
+    "sizes": ["24x24 in (9x 5x5)", "30x30 in (9x 6x6)"],
+    "image": "/images/frames/collage-9.svg",
+    "images": [
+      "/images/frames/collage-9.svg",
+      "/images/frames/collage-6.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-cg-24x24-black",
+        "sku": "FRM-CG-24X24-BLK",
+        "name": "24x24 in • Matte Black",
+        "numericPrice": 2899,
+        "price": "₹2899.00",
+        "sizes": ["24x24 in (9x 5x5)"],
+        "colors": ["#1f1f24"],
+        "image": "/images/frames/collage-9.svg"
+      },
+      {
+        "id": "var-cg-30x30-gold",
+        "sku": "FRM-CG-30X30-GLD",
+        "name": "30x30 in • Brushed Gold",
+        "numericPrice": 3499,
+        "price": "₹3499.00",
+        "sizes": ["30x30 in (9x 6x6)"],
+        "colors": ["#d4af37"],
+        "image": "/images/frames/collage-9.svg"
+      }
+    ]
+  },
+  {
+    "id": "frm-single-floating-gold",
+    "code": "FRM-SF-008",
+    "name": "Floating Brass Gold Frame",
+    "slug": "floating-brass-gold-frame",
+    "subtitle": "Single Photo • Double Glass Float",
+    "description": "Suspended double-glass design with brushed brass-gold trim that creates a striking floating border around your print or pressed botanical.",
+    "category": "Minimal Metal",
+    "categories": ["single-frames", "minimal-metal", "tabletop-frames"],
+    "frameType": "single",
+    "photoRequirement": {
+      "mode": "single",
+      "minPhotos": 1,
+      "maxPhotos": 1,
+      "maxFileSizeMB": 2,
+      "acceptedFormats": ["image/jpeg", "image/png", "image/webp"],
+      "label": "Upload 1 photo (max 2MB)"
+    },
+    "rating": 4.9,
+    "reviewsCount": 112,
+    "limited": false,
+    "colors": ["#d4af37", "#1f1f24"],
+    "sizes": ["5x7 in", "8x10 in", "11x14 in"],
+    "image": "/images/frames/single-gold.svg",
+    "images": [
+      "/images/frames/single-gold.svg",
+      "/images/frames/single-black.svg"
+    ],
+    "variants": [
+      {
+        "id": "var-sf-5x7-gold",
+        "sku": "FRM-SF-5X7-GLD",
+        "name": "5x7 in • Brushed Gold",
+        "numericPrice": 899,
+        "price": "₹899.00",
+        "sizes": ["5x7 in"],
+        "colors": ["#d4af37"],
+        "image": "/images/frames/single-gold.svg"
+      },
+      {
+        "id": "var-sf-8x10-gold",
+        "sku": "FRM-SF-8X10-GLD",
+        "name": "8x10 in • Brushed Gold",
+        "numericPrice": 1249,
+        "price": "₹1249.00",
+        "sizes": ["8x10 in"],
+        "colors": ["#d4af37"],
+        "image": "/images/frames/single-gold.svg"
+      },
+      {
+        "id": "var-sf-11x14-black",
+        "sku": "FRM-SF-11X14-BLK",
+        "name": "11x14 in • Matte Black",
+        "numericPrice": 1599,
+        "price": "₹1599.00",
+        "sizes": ["11x14 in"],
+        "colors": ["#1f1f24"],
+        "image": "/images/frames/single-black.svg"
+      }
+    ]
+  }
+]
+

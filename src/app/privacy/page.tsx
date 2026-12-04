@@ -49,14 +49,14 @@ export default function PrivacyPage() {
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}>3. Information Security</h3>
             <p className={styles.sectionText}>
-              We work hard to protect Gubera Shop and our users from unauthorized access to or unauthorized alteration, disclosure, or destruction of information we hold. We restrict access to personal details only to core functions required to execute shipments.
+              We work hard to protect Frameji and our users from unauthorized access to or unauthorized alteration, disclosure, or destruction of information we hold. We restrict access to personal details and uploaded photos only to core functions required to craft and execute shipments.
             </p>
           </section>
 
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}>4. Sharing of Information</h3>
             <p className={styles.sectionText}>
-              We do not share personal information with companies, organizations, or individuals outside of Gubera Shop except in limited circumstances such as fulfilling deliveries via courier agencies or meeting legal requirements.
+              We do not share personal information with companies, organizations, or individuals outside of Frameji except in limited circumstances such as fulfilling deliveries via courier agencies or meeting legal requirements.
             </p>
           </section>
 

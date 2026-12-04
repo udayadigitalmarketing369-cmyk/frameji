@@ -2,6 +2,42 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useToast } from "@/context/ToastContext";
+import type { UploadedPhoto } from "@/components/PhotoUploader";
+
+const LOCAL_CART_KEY = "frameji_local_cart";
+
+function saveLocalCart(items: CartItem[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LOCAL_CART_KEY, JSON.stringify(items));
+  } catch {
+    // If quota exceeded due to base64 photo data, store metadata only
+    try {
+      const stripped = items.map((item) => ({
+        ...item,
+        uploadedPhotos: item.uploadedPhotos?.map((p) => ({
+          ...p,
+          dataUrl: "",
+        })),
+      }));
+      localStorage.setItem(LOCAL_CART_KEY, JSON.stringify(stripped));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+function loadLocalCart(): CartItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(LOCAL_CART_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export interface CartItem {
   id: string;
@@ -18,6 +54,7 @@ export interface CartItem {
   variantId?: string;
   productId?: string;
   totalPriceMinor?: number;
+  uploadedPhotos?: UploadedPhoto[];
 }
 
 export interface Address {
@@ -184,12 +221,28 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const res = await fetch(url);
         if (res.ok) {
           const data = await res.json();
-          if (data && data.success) {
+          if (data && data.success && Array.isArray(data.items) && data.items.length > 0) {
             applyCartData(data);
+            return;
           }
         }
+        // Fallback to local cart if backend cart is empty or unavailable
+        const localItems = loadLocalCart();
+        if (localItems.length > 0) {
+          setCartItems(localItems);
+          setBackendSubtotal(
+            localItems.reduce((sum, i) => sum + i.numericPrice * i.quantity, 0)
+          );
+        }
       } catch (err) {
-        console.warn("Failed to refresh cart:", err);
+        const localItems = loadLocalCart();
+        if (localItems.length > 0) {
+          setCartItems(localItems);
+          setBackendSubtotal(
+            localItems.reduce((sum, i) => sum + i.numericPrice * i.quantity, 0)
+          );
+        }
+        console.warn("Failed to refresh cart, using local cart:", err);
       } finally {
         activeCartPromiseRef.current = null;
       }
@@ -469,23 +522,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       (i) => (i.variantId || i.id) === (item.variantId || item.id) && i.size === item.size && i.color === item.color
     );
 
+    let nextItems: CartItem[];
     if (existingIndex > -1) {
-      const updated = [...cartItems];
-      updated[existingIndex] = {
-        ...updated[existingIndex],
-        quantity: updated[existingIndex].quantity + 1,
+      nextItems = [...cartItems];
+      nextItems[existingIndex] = {
+        ...nextItems[existingIndex],
+        quantity: nextItems[existingIndex].quantity + 1,
+        uploadedPhotos: item.uploadedPhotos ?? nextItems[existingIndex].uploadedPhotos,
       };
-      setCartItems(updated);
     } else {
-      setCartItems([
+      nextItems = [
         ...cartItems,
         {
           ...item,
           quantity: 1,
         },
-      ]);
+      ];
     }
+    setCartItems(nextItems);
     setBackendSubtotal(previousSubtotal + item.numericPrice);
+    saveLocalCart(nextItems);
 
     try {
       const res = await fetch("/api/cart", {
@@ -501,21 +557,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
 
       const data = await res.json();
-      if (!res.ok || data.error) {
-        // Rollback on failure
-        setCartItems(previousItems);
-        setBackendSubtotal(previousSubtotal);
-        showToast(data.error || "Failed to add item to cart. Please check available stock.", "error");
-        return;
+      if (res.ok && !data.error) {
+        applyCartData(data);
+        if (item.uploadedPhotos && item.uploadedPhotos.length > 0) {
+          setCartItems((prev) =>
+            prev.map((ci) =>
+              (ci.variantId || ci.id) === (item.variantId || item.id) && ci.size === item.size && ci.color === item.color
+                ? { ...ci, uploadedPhotos: item.uploadedPhotos }
+                : ci
+            )
+          );
+        }
       }
-
-      applyCartData(data);
-    } catch (err) {
-      // Rollback on network error
-      setCartItems(previousItems);
-      setBackendSubtotal(previousSubtotal);
-      console.error("Add to cart network error:", err);
-      showToast("Network error: Could not add item to cart.", "error");
+    } catch {
+      // Local cart already updated and persisted
     }
   };
 
@@ -538,12 +593,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const diff = quantity - targetItem.quantity;
 
     // Optimistic update
-    setCartItems((prev) =>
-      prev.map((i) =>
-        i === targetItem ? { ...i, quantity } : i
-      )
+    const nextItems = cartItems.map((i) =>
+      i === targetItem ? { ...i, quantity } : i
     );
+    setCartItems(nextItems);
     setBackendSubtotal((prev) => Math.max(0, prev + diff * targetItem.numericPrice));
+    saveLocalCart(nextItems);
 
     try {
       const res = await fetch("/api/cart", {
@@ -558,18 +613,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
 
       const data = await res.json();
-      if (!res.ok || data.error) {
-        setCartItems(previousItems);
-        setBackendSubtotal(previousSubtotal);
-        showToast(data.error || "Could not update item quantity.", "error");
-        return;
+      if (res.ok && !data.error) {
+        applyCartData(data);
       }
-
-      applyCartData(data);
-    } catch (err) {
-      setCartItems(previousItems);
-      setBackendSubtotal(previousSubtotal);
-      console.error("Update quantity network error:", err);
+    } catch {
+      // Local cart already updated
     }
   };
 
@@ -585,8 +633,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (!targetItem) return;
 
     // Optimistic remove
-    setCartItems((prev) => prev.filter((i) => i !== targetItem));
+    const nextItems = cartItems.filter((i) => i !== targetItem);
+    setCartItems(nextItems);
     setBackendSubtotal((prev) => Math.max(0, prev - targetItem.numericPrice * targetItem.quantity));
+    saveLocalCart(nextItems);
 
     try {
       const itemId = targetItem.itemId || targetItem.checkoutLineId;
@@ -600,18 +650,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
 
       const data = await res.json();
-      if (!res.ok || data.error) {
-        setCartItems(previousItems);
-        setBackendSubtotal(previousSubtotal);
-        showToast(data.error || "Could not remove item from cart.", "error");
-        return;
+      if (res.ok && !data.error) {
+        applyCartData(data);
       }
-
-      applyCartData(data);
-    } catch (err) {
-      setCartItems(previousItems);
-      setBackendSubtotal(previousSubtotal);
-      console.error("Remove from cart network error:", err);
+    } catch {
+      // Local cart already updated
     }
   };
 
@@ -622,6 +665,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     setCartItems([]);
     setBackendSubtotal(0);
+    saveLocalCart([]);
 
     try {
       const queryParams = new URLSearchParams();
@@ -633,17 +677,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       });
 
       const data = await res.json();
-      if (!res.ok || data.error) {
-        setCartItems(previousItems);
-        setBackendSubtotal(previousSubtotal);
-        return;
+      if (res.ok && !data.error) {
+        applyCartData(data);
       }
-
-      applyCartData(data);
-    } catch (err) {
-      setCartItems(previousItems);
-      setBackendSubtotal(previousSubtotal);
-      console.error("Clear cart network error:", err);
+    } catch {
+      // Local cart already cleared
     }
   };
 
