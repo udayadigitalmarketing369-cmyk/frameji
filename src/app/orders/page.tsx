@@ -44,7 +44,9 @@ export default function MyOrdersPage() {
           return;
         }
         const resData = await res.json();
-        const ordersList = resData?.orders || [];
+        const ordersList = (resData?.orders || []).filter(
+          (order: any) => String(order?.status || "").toLowerCase() !== "pending"
+        );
 
         const mappedOrders = ordersList.map((order: any): OrderData => {
           const dateStr = new Date(order.created_at || Date.now()).toLocaleDateString("en-US", {

@@ -100,9 +100,9 @@ export default function OrderDetailsPage({ params }: PageProps) {
               ]
             : [
                 { title: "Order Placed", time: dateStr + ", " + timeStr, completed: true },
-                { title: "Payment Confirmed", time: dateStr + ", " + timeStr, completed: isConfirmed },
-                { title: "Processed & Packed", completed: isProcessed },
-                { title: "In Transit", completed: isShipped, active: isShipped && !isDelivered },
+                { title: "Payment Confirmed", time: dateStr + ", " + timeStr, completed: isConfirmed, active: rawStatus === "confirmed" || rawStatus === "pending" },
+                { title: "Processed & Packed", completed: isProcessed, active: rawStatus === "processing" },
+                { title: "In Transit", completed: isShipped, active: rawStatus === "shipped" },
                 { title: "Delivered", completed: isDelivered, active: isDelivered },
               ];
 

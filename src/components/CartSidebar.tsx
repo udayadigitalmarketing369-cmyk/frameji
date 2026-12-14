@@ -24,15 +24,9 @@ export default function CartSidebar() {
     discountAmount,
     applyCoupon,
     removeCoupon,
-    addresses,
-    selectedAddressId,
-    selectAddress,
   } = useCart();
 
   const [promoCode, setPromoCode] = useState("");
-  const [isSelectingAddress, setIsSelectingAddress] = useState(false);
-
-  const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || addresses.find((a) => a.isDefault) || addresses[0];
 
   const totalAmount = Math.max(0, subtotal - discountAmount + shippingCost);
 
@@ -200,96 +194,6 @@ export default function CartSidebar() {
                 </button>
               </div>
 
-              {/* Shipping Address Section */}
-              <div className={styles.addressSection}>
-                <div className={styles.sectionHeader}>
-                  <h4 className={styles.sectionTitle}>Shipping Address</h4>
-                  {addresses.length > 0 && (
-                    <button
-                      type="button"
-                      className={styles.changeAddressBtn}
-                      onClick={() => setIsSelectingAddress(!isSelectingAddress)}
-                    >
-                      {isSelectingAddress ? "Cancel" : "Change"}
-                    </button>
-                  )}
-                </div>
-
-                {addresses.length === 0 ? (
-                  <div className={styles.noAddressBox}>
-                    <p className={styles.noAddressText}>No shipping addresses saved.</p>
-                    <button
-                      type="button"
-                      className={styles.addAddressLink}
-                      onClick={() => {
-                        setSidebarOpen(false);
-                        router.push("/cart");
-                      }}
-                    >
-                      Add Address
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* Always show selected address card first */}
-                    {selectedAddress && (
-                      <div className={styles.selectedAddressCard}>
-                        <div className={styles.selectedHeader}>
-                          <span className={styles.selectedName}>{selectedAddress.name}</span>
-                          {selectedAddress.isDefault && (
-                            <span className={styles.miniBadge}>Default</span>
-                          )}
-                        </div>
-                        <p className={styles.selectedStreet}>{selectedAddress.street}</p>
-                        <p className={styles.selectedCity}>{selectedAddress.cityState}</p>
-                      </div>
-                    )}
-
-                    {/* Show other addresses list and inline manage button when selecting */}
-                    {isSelectingAddress && (
-                      <div className={styles.otherAddressesSection}>
-                        <span className={styles.otherAddressesTitle}>Choose another address:</span>
-                        {addresses.filter((addr) => addr.id !== selectedAddress?.id).length === 0 ? (
-                          <p className={styles.noOtherText}>No other addresses saved.</p>
-                        ) : (
-                          <div className={styles.addressSelectorList}>
-                            {addresses
-                              .filter((addr) => addr.id !== selectedAddress?.id)
-                              .map((addr) => (
-                                <div
-                                  key={addr.id}
-                                  className={styles.selectorCard}
-                                  onClick={() => {
-                                    selectAddress(addr.id);
-                                    setIsSelectingAddress(false);
-                                  }}
-                                >
-                                  <div className={styles.selectorHeader}>
-                                    <span className={styles.selectorName}>{addr.name}</span>
-                                    {addr.isDefault && <span className={styles.miniBadge}>Default</span>}
-                                  </div>
-                                  <p className={styles.selectorStreet}>{addr.street}</p>
-                                  <p className={styles.selectorCity}>{addr.cityState}</p>
-                                </div>
-                              ))}
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          className={styles.manageAddressBtnInline}
-                          onClick={() => {
-                            setSidebarOpen(false);
-                            router.push("/cart");
-                          }}
-                        >
-                          Manage Addresses
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-
               {/* Breakdown pricing list */}
               <div className={styles.pricingSummary}>
                  <div className={styles.summaryRow}>
@@ -304,7 +208,9 @@ export default function CartSidebar() {
                  )}
                 <div className={styles.summaryRow}>
                   <span>Shipping:</span>
-                  <span>{CURRENCY_SYMBOL}{shippingCost.toFixed(2)}</span>
+                  <span style={shippingCost === 0 ? { color: "#16a34a", fontWeight: 600 } : undefined}>
+                    {shippingCost === 0 ? "Free" : `${CURRENCY_SYMBOL}${shippingCost.toFixed(2)}`}
+                  </span>
                 </div>
                 <div className={`${styles.summaryRow} ${styles.totalRow}`}>
                   <span>Total:</span>

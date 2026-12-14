@@ -40,8 +40,10 @@ export default function DetailsAddToCart({
   const { cartItems, addToCart, updateQuantity } = useCart();
   const { showToast } = useToast();
 
-  // Find if this specific variant is already in the cart
-  const cartItem = cartItems.find((i) => i.id === variantId);
+  // Find if this specific variant / product is already in the cart
+  const cartItem = cartItems.find(
+    (i) => i.id === variantId || i.variantId === variantId || i.productId === id
+  );
   const quantity = cartItem ? cartItem.quantity : 0;
 
   const handleIncrement = () => {

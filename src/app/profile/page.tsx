@@ -8,7 +8,6 @@ import BottomNav from "@/components/BottomNav";
 import { useCart } from "@/context/CartContext";
 import {
   ChevronLeft,
-  Bell,
   ChevronRight,
   ShoppingBag,
   MapPin,
@@ -31,7 +30,15 @@ interface MenuItem {
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { isLoggedIn, user, logout, setLoginModalOpen, favouritesCount, addresses } = useCart();
+  const { isLoggedIn, user, logout, setLoginModalOpen, favouritesCount, addresses, cartCount, setSidebarOpen } = useCart();
+
+  const handleCartClick = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      router.push("/cart");
+    } else {
+      setSidebarOpen(true);
+    }
+  };
 
   const [ordersCount, setOrdersCount] = useState<number>(user?.ordersCount ?? 0);
   const [couponsCount, setCouponsCount] = useState<number>(0);
@@ -162,28 +169,22 @@ export default function ProfilePage() {
       icon: <Heart size={20} strokeWidth={1.8} />,
       badge: favCount > 0 ? `${favCount} ${favCount === 1 ? "Item" : "Items"}` : undefined,
     },
-    {
-      id: "shipping",
-      label: "Shipping Addresses",
-      icon: <MapPin size={20} strokeWidth={1.8} />,
-      badge: addressCount > 0 ? `${addressCount} Saved` : undefined,
-    },
-    {
-      id: "payment",
-      label: "Payment Methods",
-      icon: <CreditCard size={20} strokeWidth={1.8} />,
-    },
-    {
-      id: "promos",
-      label: "Promo Codes",
-      icon: <Tag size={20} strokeWidth={1.8} />,
-      badge: couponsCount > 0 ? `${couponsCount} Active` : undefined,
-    },
-    {
-      id: "settings",
-      label: "Settings",
-      icon: <Settings size={20} strokeWidth={1.8} />,
-    },
+    // {
+    //   id: "payment",
+    //   label: "Payment Methods",
+    //   icon: <CreditCard size={20} strokeWidth={1.8} />,
+    // },
+    // {
+    //   id: "promos",
+    //   label: "Promo Codes",
+    //   icon: <Tag size={20} strokeWidth={1.8} />,
+    //   badge: couponsCount > 0 ? `${couponsCount} Active` : undefined,
+    // },
+    // {
+    //   id: "settings",
+    //   label: "Settings",
+    //   icon: <Settings size={20} strokeWidth={1.8} />,
+    // },
     {
       id: "logout",
       label: "Log Out",
@@ -204,9 +205,38 @@ export default function ProfilePage() {
           <ChevronLeft size={22} strokeWidth={1.8} className={styles.icon} />
         </button>
         <h2 className={styles.title}>My Profile</h2>
-        <button className={styles.iconButton} aria-label="Notifications">
-          <Bell size={22} strokeWidth={1.8} className={styles.icon} />
+        <button
+          className={styles.iconButton}
+          aria-label="Shopping Cart"
+          onClick={handleCartClick}
+          style={{ position: "relative" }}
+        >
+          <ShoppingBag size={22} strokeWidth={1.8} className={styles.icon} />
+          {cartCount > 0 && (
+            <span
+              style={{
+                position: "absolute",
+                top: -4,
+                right: -4,
+                minWidth: 16,
+                height: 16,
+                padding: "0 4px",
+                backgroundColor: "var(--like-active)",
+                color: "#ffffff",
+                borderRadius: 8,
+                fontSize: 9,
+                fontWeight: 800,
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "center",
+                border: "1.5px solid var(--background)",
+              }}
+            >
+              {cartCount}
+            </span>
+          )}
         </button>
+        
       </header>
 
       <main className={styles.mainContent}>

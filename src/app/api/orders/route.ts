@@ -31,8 +31,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: res.error || "Failed to fetch orders" }, { status: res.status || 400 });
     }
 
-    const orders = Array.isArray(res.data) ? res.data : res.data?.items || [];
-    return NextResponse.json({ success: true, orders, total: res.data?.total ?? orders.length });
+    const rawOrders = Array.isArray(res.data) ? res.data : res.data?.items || [];
+    const orders = status
+      ? rawOrders
+      : rawOrders.filter(
+          (o: any) => String(o?.status || "").toLowerCase() !== "pending"
+        );
+    return NextResponse.json({ success: true, orders, total: orders.length });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to fetch orders";
     return NextResponse.json({ error: message }, { status: 500 });

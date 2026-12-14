@@ -182,23 +182,38 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }
     }
     if (Array.isArray(data.items)) {
-      const mappedItems: CartItem[] = data.items.map((i: any) => ({
-        id: i.id || i.variantId || i.variant_id,
-        itemId: i.itemId || i.id,
-        checkoutLineId: i.itemId || i.id,
-        variantId: i.variantId || i.variant_id || i.id,
-        productId: i.productId || i.product_id,
-        name: i.name || "Product Item",
-        subtitle: i.subtitle,
-        price: i.price || `${process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || "₹"}${((i.unit_price_minor || 0) / 100).toFixed(2)}`,
-        numericPrice: typeof i.numericPrice === "number" ? i.numericPrice : ((i.unit_price_minor || 0) / 100),
-        image: i.image || "",
-        quantity: Number(i.quantity || 1),
-        size: i.size || "Standard",
-        color: i.color || "",
-        totalPriceMinor: i.totalPriceMinor || i.total_price_minor,
-      }));
-      setCartItems(mappedItems);
+      setCartItems((prev) => {
+        const mappedItems: CartItem[] = data.items.map((i: any) => {
+          const prodId = i.productId || i.product_id || i.variantId || i.variant_id || i.id;
+          const existing = prev.find(
+            (p) =>
+              p.id === prodId ||
+              p.productId === prodId ||
+              p.variantId === prodId ||
+              (i.itemId && p.itemId === i.itemId)
+          );
+          return {
+            id: prodId,
+            itemId: i.itemId || existing?.itemId || i.id,
+            checkoutLineId: i.itemId || existing?.checkoutLineId || i.id,
+            variantId: i.variantId || i.variant_id || prodId,
+            productId: prodId,
+            name: i.name || existing?.name || "Product Item",
+            subtitle: i.subtitle || existing?.subtitle,
+            price: i.price || `${process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || "₹"}${((i.unit_price_minor || 0) / 100).toFixed(2)}`,
+            numericPrice: typeof i.numericPrice === "number" ? i.numericPrice : ((i.unit_price_minor || 0) / 100),
+            image: i.image || existing?.image || "",
+            quantity: Number(i.quantity || 1),
+            size: i.size || existing?.size || "Standard",
+            color: i.color || existing?.color || "",
+            totalPriceMinor: i.totalPriceMinor || i.total_price_minor,
+            uploadedPhotos: existing?.uploadedPhotos,
+            customerInputs: i.customer_inputs || existing?.customerInputs,
+          };
+        });
+        saveLocalCart(mappedItems);
+        return mappedItems;
+      });
     }
     if (typeof data.subtotal === "number") setBackendSubtotal(data.subtotal);
     if (typeof data.shippingCost === "number") setBackendShippingCost(data.shippingCost);
@@ -587,9 +602,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const previousItems = [...cartItems];
     const previousSubtotal = backendSubtotal;
 
-    const targetItem = cartItems.find(
-      (i) => (i.variantId || i.id) === id && i.size === size && i.color === color
-    ) || cartItems.find((i) => (i.variantId || i.id) === id);
+    const matchesId = (i: CartItem) =>
+      i.id === id || i.itemId === id || i.variantId === id || i.productId === id;
+
+    const targetItem =
+      cartItems.find((i) => matchesId(i) && i.size === size && i.color === color) ||
+      cartItems.find((i) => matchesId(i));
 
     if (!targetItem) return;
 
@@ -629,9 +647,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const previousItems = [...cartItems];
     const previousSubtotal = backendSubtotal;
 
-    const targetItem = cartItems.find(
-      (i) => (i.variantId || i.id) === id && i.size === size && i.color === color
-    ) || cartItems.find((i) => (i.variantId || i.id) === id);
+    const matchesId = (i: CartItem) =>
+      i.id === id || i.itemId === id || i.variantId === id || i.productId === id;
+
+    const targetItem =
+      cartItems.find((i) => matchesId(i) && i.size === size && i.color === color) ||
+      cartItems.find((i) => matchesId(i));
 
     if (!targetItem) return;
 
@@ -962,9 +983,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const subtotal = backendSubtotal > 0
     ? backendSubtotal
     : cartItems.reduce((acc, item) => acc + item.numericPrice * item.quantity, 0);
-  const shippingCost = cartItems.length > 0
-    ? (appliedCoupon === "FREESHIP" ? 0 : (backendShippingCost > 0 ? backendShippingCost : 5.00))
-    : 0;
+  const shippingCost = cartItems.length > 0 ? backendShippingCost : 0;
 
   return (
     <CartContext.Provider

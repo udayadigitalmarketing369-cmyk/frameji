@@ -75,10 +75,10 @@ export default function Header() {
           <ShoppingBag size={22} strokeWidth={1.8} className={styles.icon} />
           {cartCount > 0 && <span className={styles.cartBadge}>{cartCount}</span>}
         </button>
-        <button className={styles.iconButton} aria-label="Notifications">
+        {/* <button className={styles.iconButton} aria-label="Notifications">
           <Bell size={22} strokeWidth={1.8} className={styles.icon} />
           <span className={styles.notificationBadge} />
-        </button>
+        </button> */}
       </div>
     </header>
   );

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Plus, Minus, X, ChevronLeft, ShoppingBag, Check, Trash2 } from "lucide-react";
 import MobileContainer from "@/components/MobileContainer";
 import BottomNav from "@/components/BottomNav";
-import { useCart, Address } from "@/context/CartContext";
+import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
 import { CURRENCY_SYMBOL } from "@/utils/currency";
 import styles from "./page.module.css";
@@ -14,7 +14,6 @@ import styles from "./page.module.css";
 export default function MobileCartPage() {
   const router = useRouter();
   const {
-    cartId,
     user,
     cartItems,
     clearCart,
@@ -26,110 +25,26 @@ export default function MobileCartPage() {
     discountAmount,
     applyCoupon,
     removeCoupon,
-    addresses,
-    selectedAddressId,
-    selectAddress,
-    addAddress,
-    editAddress,
     isLoggedIn,
-    setLoginModalOpen,
   } = useCart();
   const { showToast, showDialog } = useToast();
 
-  // Env Checkout Policy flags
-  const isOtpMandatory = process.env.NEXT_PUBLIC_CHECKOUT_OTP_MANDATORY === "true";
-  const isSignupOtpMandatory = process.env.NEXT_PUBLIC_SIGNUP_OTP_MANDATORY === "true";
-
   const [promoCode, setPromoCode] = useState("");
-  const [isSelectingAddress, setIsSelectingAddress] = useState(false);
   const [isProcessingCheckout, setIsProcessingCheckout] = useState(false);
 
-  // Guest Information States
+  // Express Checkout Contact & Shipping Address States
   const [guestPhone, setGuestPhone] = useState("");
-  const [createAccountOpt, setCreateAccountOpt] = useState(false);
-  const [emailOffers, setEmailOffers] = useState(false);
-
-  // Guest Shipping Address States
   const [guestName, setGuestName] = useState("");
   const [guestStreet, setGuestStreet] = useState("");
-  const [guestCityState, setGuestCityState] = useState("");
-  const [guestCountry, setGuestCountry] = useState("UK");
+  const [guestCity, setGuestCity] = useState("");
+  const [guestState, setGuestState] = useState("");
+  const [guestPostalCode, setGuestPostalCode] = useState("");
+  const [guestCountry, setGuestCountry] = useState("IN");
 
-  // In-cart Address Modal State
-  const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
-  const [editingCartAddressId, setEditingCartAddressId] = useState<string | null>(null);
-  const [modalAddrName, setModalAddrName] = useState("");
-  const [modalAddrStreet, setModalAddrStreet] = useState("");
-  const [modalAddrCity, setModalAddrCity] = useState("");
-  const [modalAddrState, setModalAddrState] = useState("");
-  const [modalAddrPostalCode, setModalAddrPostalCode] = useState("");
-  const [modalAddrCountry, setModalAddrCountry] = useState("India");
-  const [modalAddrPhone, setModalAddrPhone] = useState("");
-  const [modalAddrDefault, setModalAddrDefault] = useState(false);
-  const [isModalSaving, setIsModalSaving] = useState(false);
-
-  const openAddAddressModal = () => {
-    setEditingCartAddressId(null);
-    setModalAddrName("");
-    setModalAddrStreet("");
-    setModalAddrCity("");
-    setModalAddrState("");
-    setModalAddrPostalCode("");
-    setModalAddrCountry("India");
-    setModalAddrPhone("");
-    setModalAddrDefault(addresses.length === 0);
-    setIsAddressModalOpen(true);
-  };
-
-  const openEditAddressModal = (addr: Address) => {
-    setEditingCartAddressId(addr.id);
-    setModalAddrName(addr.name || "");
-    setModalAddrStreet(addr.street || addr.streetAddress1 || "");
-    setModalAddrCity(addr.city || "");
-    setModalAddrState(addr.state || "");
-    setModalAddrPostalCode(addr.postalCode || "");
-    setModalAddrCountry(addr.country || "India");
-    setModalAddrPhone(addr.phone || "");
-    setModalAddrDefault(Boolean(addr.isDefault));
-    setIsAddressModalOpen(true);
-  };
-
-  const handleSaveModalAddress = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!modalAddrName.trim() || !modalAddrStreet.trim() || !modalAddrCity.trim() || !modalAddrState.trim() || !modalAddrPostalCode.trim() || !modalAddrPhone.trim()) {
-      showToast("Please fill in all required address fields.", "warning");
-      return;
-    }
-
-    setIsModalSaving(true);
-    const payload = {
-      name: modalAddrName.trim(),
-      street: modalAddrStreet.trim(),
-      streetAddress1: modalAddrStreet.trim(),
-      cityState: `${modalAddrCity.trim()}, ${modalAddrState.trim()} ${modalAddrPostalCode.trim()}`,
-      city: modalAddrCity.trim(),
-      state: modalAddrState.trim(),
-      postalCode: modalAddrPostalCode.trim(),
-      country: modalAddrCountry.trim() || "India",
-      phone: modalAddrPhone.trim(),
-      isDefault: modalAddrDefault,
-    };
-
-    let success = false;
-    if (editingCartAddressId) {
-      success = await editAddress(editingCartAddressId, payload);
-    } else {
-      success = await addAddress(payload);
-    }
-
-    setIsModalSaving(false);
-    if (success) {
-      showToast(editingCartAddressId ? "Address updated successfully" : "Address added successfully", "success");
-      setIsAddressModalOpen(false);
-    }
-  };
-
-  const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || addresses.find((a) => a.isDefault) || addresses[0];
+  useEffect(() => {
+    if (user?.phone && !guestPhone) setGuestPhone(user.phone);
+    if (user?.name && !guestName) setGuestName(user.name);
+  }, [user, guestPhone, guestName]);
 
   const totalAmount = Math.max(0, subtotal - discountAmount + shippingCost);
 
@@ -161,37 +76,18 @@ export default function MobileCartPage() {
   };
 
   const handleCheckout = async () => {
-    if (isLoggedIn) {
-      if (addresses.length === 0) {
-        showDialog({
-          title: "Shipping Address Required",
-          message: "Please add a delivery address to your profile before proceeding to checkout.",
-          type: "warning",
-          confirmText: "Add Address",
-          cancelText: "Cancel",
-          onConfirm: () => openAddAddressModal(),
-        });
-        return;
-      }
-    } else {
-      // Guest checkout controls
-      if (isOtpMandatory) {
-        showDialog({
-          title: "Mobile Verification Required",
-          message: "Please verify your mobile number with a quick OTP to proceed with checkout.",
-          type: "info",
-          confirmText: "Verify with OTP",
-          cancelText: "Cancel",
-          onConfirm: () => setLoginModalOpen(true),
-        });
-        return;
-      }
+    const cleanedPhone = guestPhone.replace(/\D/g, "");
+    if (cleanedPhone.length < 10) {
+      showToast("Please enter a valid 10-digit mobile number.", "warning");
+      return;
+    }
+    const formattedPhone = guestPhone.trim().startsWith("+")
+      ? guestPhone.trim()
+      : `+91${cleanedPhone.slice(-10)}`;
 
-      // Validate guest details
-      if (!guestPhone || !guestName || !guestStreet || !guestCityState || !guestCountry) {
-        showToast("Please fill out all contact details and shipping address fields.", "warning");
-        return;
-      }
+    if (!guestName.trim() || !guestStreet.trim() || !guestCity.trim() || !guestState.trim() || !guestPostalCode.trim()) {
+      showToast("Please fill out all contact details and shipping address fields.", "warning");
+      return;
     }
 
     setIsProcessingCheckout(true);
@@ -205,26 +101,30 @@ export default function MobileCartPage() {
     }
 
     try {
-      // 2. Call /api/checkout/initiate (creates order + initiates Razorpay payment)
-      const resOrder = await fetch("/api/checkout/initiate", {
+      // 2. Call /api/checkout/express (POST /api/v1/payments/express-checkout)
+      const resOrder = await fetch("/api/checkout/express", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          address_id: selectedAddress?.id,
+          phone: formattedPhone,
+          full_name: guestName.trim(),
+          shipping_address: {
+            recipient_name: guestName.trim(),
+            phone: formattedPhone,
+            line1: guestStreet.trim(),
+            city: guestCity.trim(),
+            state: guestState.trim(),
+            postal_code: guestPostalCode.trim(),
+            country: guestCountry.trim() || "IN",
+          },
+          items: cartItems.map((item) => ({
+            product_id: item.productId || item.id,
+            quantity: item.quantity,
+            customer_inputs: item.customerInputs || {},
+          })),
           provider: "razorpay",
           shipping_amount: shippingCost.toFixed(2),
           discount_amount: discountAmount.toFixed(2),
-          shipping_address: !selectedAddress
-            ? {
-                recipient_name: guestName,
-                phone: guestPhone,
-                line1: guestStreet,
-                city: guestCityState.split(",")[0]?.trim() || guestCityState || "City",
-                state: guestCityState.split(",")[1]?.trim() || "State",
-                postal_code: guestCityState.split(",")[2]?.trim() || "000000",
-                country: guestCountry || "IN",
-              }
-            : undefined,
         }),
       });
 
@@ -286,8 +186,8 @@ export default function MobileCartPage() {
           }
         },
         prefill: {
-          name: orderData.shipping_address?.name || (isLoggedIn ? (selectedAddress?.name || "") : guestName),
-          contact: orderData.shipping_address?.phone || (isLoggedIn ? (selectedAddress?.phone || "") : guestPhone),
+          name: orderData.shipping_address?.recipient_name || guestName,
+          contact: orderData.shipping_address?.phone || formattedPhone,
           email: user?.email || "",
         },
         modal: {
@@ -496,238 +396,80 @@ export default function MobileCartPage() {
               </button>
             </div>
 
-            {/* Authentication / Contact flow */}
-            {!isLoggedIn && (
-              <>
-                {isOtpMandatory ? (
-                  <div className={styles.loginWall}>
-                    <p className={styles.loginWallText}>OTP verification is required to proceed with purchase.</p>
-                    <button
-                      className={styles.loginWallBtn}
-                      type="button"
-                      onClick={() => setLoginModalOpen(true)}
-                    >
-                      Log in / Verify OTP
-                    </button>
-                  </div>
-                ) : (
-                  <div className={styles.guestSection}>
-                    <div className={styles.guestSectionHeader}>
-                      <h4 className={styles.sectionTitle}>Contact</h4>
-                      <div className={styles.loginOffer}>
-                        <span>Have an account?</span>
-                        <button
-                          type="button"
-                          className={styles.loginBtnLink}
-                          onClick={() => setLoginModalOpen(true)}
-                        >
-                          Log in
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className={styles.formGroup}>
-                      <label className={styles.formLabel}>Phone number</label>
-                      <input
-                        type="tel"
-                        placeholder="e.g. +44 7911 123456"
-                        value={guestPhone}
-                        onChange={(e) => setGuestPhone(e.target.value)}
-                        className={styles.guestInput}
-                        required
-                      />
-                    </div>
-
-                    <div className={styles.checkboxGroup}>
-                      <label className={styles.checkboxLabel}>
-                        <input
-                          type="checkbox"
-                          checked={createAccountOpt}
-                          onChange={(e) => setCreateAccountOpt(e.target.checked)}
-                          className={styles.checkboxInput}
-                        />
-                        <span>Create an account for faster checkout next time</span>
-                      </label>
-                    </div>
-
-                    {createAccountOpt && (
-                      <div className={styles.accountCreationSubForm}>
-                        {isSignupOtpMandatory ? (
-                          <p className={styles.otpNotice}>An OTP will be sent to confirm registration upon proceeding.</p>
-                        ) : (
-                          <p className={styles.otpNotice}>Your phone number will be used as your account login password.</p>
-                        )}
-                      </div>
-                    )}
-
-                    <div className={styles.checkboxGroup}>
-                      <label className={styles.checkboxLabel}>
-                        <input
-                          type="checkbox"
-                          checked={emailOffers}
-                          onChange={(e) => setEmailOffers(e.target.checked)}
-                          className={styles.checkboxInput}
-                        />
-                        <span>Email me with news and offers</span>
-                      </label>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Shipping Address Section */}
-            {(isLoggedIn || (!isLoggedIn && !isOtpMandatory)) && (
-              <div className={styles.addressSection}>
-                {isLoggedIn ? (
-                  <>
-                    <div className={styles.sectionHeader}>
-                      <h4 className={styles.sectionTitle}>Shipping Address</h4>
-                      <div className={styles.addressActions}>
-                        {selectedAddress && (
-                          <button
-                            type="button"
-                            className={styles.editAddressBtn}
-                            onClick={() => openEditAddressModal(selectedAddress)}
-                          >
-                            Edit
-                          </button>
-                        )}
-                        {addresses.length > 0 && (
-                          <button
-                            type="button"
-                            className={styles.changeAddressBtn}
-                            onClick={() => setIsSelectingAddress(!isSelectingAddress)}
-                          >
-                            {isSelectingAddress ? "Done" : "Change"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {addresses.length === 0 ? (
-                      <div className={styles.noAddressBox}>
-                        <p className={styles.noAddressText}>No shipping addresses saved.</p>
-                        <button
-                          type="button"
-                          className={styles.addAddressLink}
-                          onClick={openAddAddressModal}
-                        >
-                          Add Address
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        {selectedAddress && (
-                          <div className={styles.selectedAddressCard}>
-                            <div className={styles.selectedHeader}>
-                              <span className={styles.selectedName}>{selectedAddress.name}</span>
-                              {selectedAddress.isDefault && (
-                                <span className={styles.miniBadge}>Default</span>
-                              )}
-                            </div>
-                            <p className={styles.selectedStreet}>{selectedAddress.street || selectedAddress.streetAddress1}</p>
-                            <p className={styles.selectedCity}>{selectedAddress.cityState}</p>
-                            {selectedAddress.phone && <p className={styles.selectedCity}>Phone: {selectedAddress.phone}</p>}
-                          </div>
-                        )}
-
-                        {isSelectingAddress && (
-                          <div className={styles.otherAddressesSection}>
-                            <span className={styles.otherAddressesTitle}>Choose another address:</span>
-                            {addresses.filter((addr) => addr.id !== selectedAddress?.id).length === 0 ? (
-                              <p className={styles.noOtherText}>No other addresses saved.</p>
-                            ) : (
-                              <div className={styles.addressSelectorList}>
-                                {addresses
-                                  .filter((addr) => addr.id !== selectedAddress?.id)
-                                  .map((addr) => (
-                                    <div
-                                      key={addr.id}
-                                      className={styles.selectorCard}
-                                      onClick={() => {
-                                        selectAddress(addr.id);
-                                        setIsSelectingAddress(false);
-                                      }}
-                                    >
-                                      <div className={styles.selectorHeader}>
-                                        <span className={styles.selectorName}>{addr.name}</span>
-                                        {addr.isDefault && <span className={styles.miniBadge}>Default</span>}
-                                      </div>
-                                      <p className={styles.selectorStreet}>{addr.street || addr.streetAddress1}</p>
-                                      <p className={styles.selectorCity}>{addr.cityState}</p>
-                                    </div>
-                                  ))}
-                              </div>
-                            )}
-                            <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
-                              <button
-                                type="button"
-                                className={styles.manageAddressBtnInline}
-                                onClick={openAddAddressModal}
-                                style={{ background: "var(--foreground)", color: "var(--background)" }}
-                              >
-                                + Add Address
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <h4 className={styles.sectionTitle} style={{ marginBottom: "12px" }}>Shipping Address</h4>
-                    <div className={styles.formGrid}>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Full name</label>
-                        <input
-                          type="text"
-                          placeholder="First and last name"
-                          value={guestName}
-                          onChange={(e) => setGuestName(e.target.value)}
-                          className={styles.guestInput}
-                          required
-                        />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Street address</label>
-                        <input
-                          type="text"
-                          placeholder="Apartment, suite, unit, building, street"
-                          value={guestStreet}
-                          onChange={(e) => setGuestStreet(e.target.value)}
-                          className={styles.guestInput}
-                          required
-                        />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>City, State & Zip Code</label>
-                        <input
-                          type="text"
-                          placeholder="London, NW1 6XE"
-                          value={guestCityState}
-                          onChange={(e) => setGuestCityState(e.target.value)}
-                          className={styles.guestInput}
-                          required
-                        />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Country</label>
-                        <input
-                          type="text"
-                          placeholder="UK"
-                          value={guestCountry}
-                          onChange={(e) => setGuestCountry(e.target.value)}
-                          className={styles.guestInput}
-                          required
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
+            {/* Express Contact & Shipping Address */}
+            <div className={styles.addressSection}>
+              <h4 className={styles.sectionTitle} style={{ marginBottom: "12px" }}>
+                Contact &amp; Shipping Address
+              </h4>
+              <div className={styles.formGrid}>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>Phone number</label>
+                  <input
+                    type="tel"
+                    placeholder="e.g. +91 99445 22104"
+                    value={guestPhone}
+                    onChange={(e) => setGuestPhone(e.target.value)}
+                    className={styles.guestInput}
+                    required
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>Full name</label>
+                  <input
+                    type="text"
+                    placeholder="First and last name"
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    className={styles.guestInput}
+                    required
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>Street address</label>
+                  <input
+                    type="text"
+                    placeholder="Apartment, suite, unit, building, street"
+                    value={guestStreet}
+                    onChange={(e) => setGuestStreet(e.target.value)}
+                    className={styles.guestInput}
+                    required
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>City</label>
+                  <input
+                    type="text"
+                    placeholder="Namakkal"
+                    value={guestCity}
+                    onChange={(e) => setGuestCity(e.target.value)}
+                    className={styles.guestInput}
+                    required
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>State</label>
+                  <input
+                    type="text"
+                    placeholder="Tamil Nadu"
+                    value={guestState}
+                    onChange={(e) => setGuestState(e.target.value)}
+                    className={styles.guestInput}
+                    required
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>Postal / PIN Code</label>
+                  <input
+                    type="text"
+                    placeholder="637014"
+                    value={guestPostalCode}
+                    onChange={(e) => setGuestPostalCode(e.target.value)}
+                    className={styles.guestInput}
+                    required
+                  />
+                </div>
               </div>
-            )}
+            </div>
 
             {/* Price Breakdowns */}
             <div className={styles.pricingSummary}>
@@ -743,7 +485,9 @@ export default function MobileCartPage() {
               )}
               <div className={styles.summaryRow}>
                 <span>Shipping:</span>
-                <span>{CURRENCY_SYMBOL}{shippingCost.toFixed(2)}</span>
+                <span style={shippingCost === 0 ? { color: "#16a34a", fontWeight: 600 } : undefined}>
+                  {shippingCost === 0 ? "Free" : `${CURRENCY_SYMBOL}${shippingCost.toFixed(2)}`}
+                </span>
               </div>
               <div className={`${styles.summaryRow} ${styles.totalRow}`}>
                 <span>Total:</span>
@@ -769,162 +513,6 @@ export default function MobileCartPage() {
           </div>
         )}
       </main>
-
-      {/* In-Cart Address Create/Edit Modal */}
-      {isAddressModalOpen && (
-        <div className={styles.cartAddressModalOverlay} onClick={() => setIsAddressModalOpen(false)}>
-          <div className={styles.cartAddressModalContent} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-              <h3 style={{ fontSize: "16px", fontWeight: "750" }}>
-                {editingCartAddressId ? "Edit Shipping Address" : "Add Shipping Address"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsAddressModalOpen(false)}
-                style={{ background: "none", border: "none", fontSize: "22px", cursor: "pointer", color: "var(--text-secondary)", lineHeight: 1 }}
-              >
-                &times;
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveModalAddress} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Full Name / Label *</label>
-                <input
-                  type="text"
-                  className={styles.formInput}
-                  value={modalAddrName}
-                  onChange={(e) => setModalAddrName(e.target.value)}
-                  placeholder="e.g. Home, Jane Doe"
-                  required
-                />
-              </div>
-
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Street Address *</label>
-                <input
-                  type="text"
-                  className={styles.formInput}
-                  value={modalAddrStreet}
-                  onChange={(e) => setModalAddrStreet(e.target.value)}
-                  placeholder="e.g. MG Road, Trinity Metro"
-                  required
-                />
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                <div className={styles.formGroup}>
-                  <label className={styles.formLabel}>City *</label>
-                  <input
-                    type="text"
-                    className={styles.formInput}
-                    value={modalAddrCity}
-                    onChange={(e) => setModalAddrCity(e.target.value)}
-                    placeholder="e.g. Bengaluru"
-                    required
-                  />
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label className={styles.formLabel}>State *</label>
-                  <input
-                    type="text"
-                    className={styles.formInput}
-                    value={modalAddrState}
-                    onChange={(e) => setModalAddrState(e.target.value)}
-                    placeholder="e.g. Karnataka"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                <div className={styles.formGroup}>
-                  <label className={styles.formLabel}>Postal Code *</label>
-                  <input
-                    type="text"
-                    className={styles.formInput}
-                    value={modalAddrPostalCode}
-                    onChange={(e) => setModalAddrPostalCode(e.target.value)}
-                    placeholder="e.g. 560001"
-                    required
-                  />
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label className={styles.formLabel}>Country *</label>
-                  <input
-                    type="text"
-                    className={styles.formInput}
-                    value={modalAddrCountry}
-                    onChange={(e) => setModalAddrCountry(e.target.value)}
-                    placeholder="e.g. India"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className={styles.formGroup}>
-                <label className={styles.formLabel}>Phone Number *</label>
-                <input
-                  type="tel"
-                  className={styles.formInput}
-                  value={modalAddrPhone}
-                  onChange={(e) => setModalAddrPhone(e.target.value)}
-                  placeholder="e.g. +91 9876543210"
-                  required
-                />
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "6px 0" }}>
-                <input
-                  type="checkbox"
-                  id="modal-default-addr"
-                  checked={modalAddrDefault}
-                  onChange={(e) => setModalAddrDefault(e.target.checked)}
-                />
-                <label htmlFor="modal-default-addr" style={{ fontSize: "12px", cursor: "pointer" }}>
-                  Set as default shipping address
-                </label>
-              </div>
-
-              <div style={{ display: "flex", gap: "10px", marginTop: "10px" }}>
-                <button
-                  type="submit"
-                  disabled={isModalSaving}
-                  style={{
-                    flex: 1,
-                    height: "44px",
-                    borderRadius: "22px",
-                    backgroundColor: "var(--foreground)",
-                    color: "var(--background)",
-                    fontWeight: 700,
-                    border: "none",
-                    cursor: "pointer"
-                  }}
-                >
-                  {isModalSaving ? "Saving..." : editingCartAddressId ? "Update Address" : "Save Address"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsAddressModalOpen(false)}
-                  style={{
-                    height: "44px",
-                    padding: "0 20px",
-                    borderRadius: "22px",
-                    backgroundColor: "transparent",
-                    color: "var(--text-secondary)",
-                    border: "1px solid var(--border-color)",
-                    cursor: "pointer"
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       <BottomNav />
     </MobileContainer>

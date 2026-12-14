@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     const subtotal = (cart?.subtotal_minor || 0) / 100;
     const discountAmount = (cart?.discount_amount_minor ?? result.discount_amount_minor ?? 0) / 100;
     const appliedCoupon = cart?.coupon_code || result.coupon_code || code;
-    const shippingCost = (cart?.items && cart.items.length > 0) ? (appliedCoupon === "FREESHIP" ? 0 : 5.00) : 0;
+    const shippingCost = 0;
     const totalAmount = Math.max(0, subtotal - discountAmount + shippingCost);
 
     return NextResponse.json({
@@ -80,7 +80,7 @@ export async function DELETE(request: Request) {
 
     const cart = await getCartREST(cartId, token || undefined);
     const subtotal = (cart?.subtotal_minor || 0) / 100;
-    const shippingCost = (cart?.items && cart.items.length > 0) ? 5.00 : 0;
+    const shippingCost = 0;
     const totalAmount = Math.max(0, subtotal + shippingCost);
 
     return NextResponse.json({

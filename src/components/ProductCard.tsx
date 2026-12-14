@@ -45,8 +45,10 @@ export default function ProductCard({ product, hoverStyle }: ProductCardProps) {
   const size = defaultVariant?.sizes?.[0] || product.sizes?.[0] || "Standard";
   const color = defaultVariant?.colors?.[0] || product.colors?.[0] || "";
 
-  // Get current quantity of the default variant from the cart
-  const cartItem = cartItems.find((i) => i.id === variantId);
+  // Get current quantity of the default variant / product from the cart
+  const cartItem = cartItems.find(
+    (i) => i.id === variantId || i.variantId === variantId || i.productId === product.id
+  );
   const quantity = cartItem ? cartItem.quantity : 0;
 
   const handleIncrement = (e: React.MouseEvent) => {

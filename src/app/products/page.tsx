@@ -6,7 +6,7 @@ import ProductDetailsHeader from "@/components/ProductDetailsHeader";
 import ProductCard from "@/components/ProductCard";
 import BottomNav from "@/components/BottomNav";
 import { Product } from "@/data/products";
-import { getProducts } from "@/services/saleor";
+import { getProducts, getCategories, SaleorCategory } from "@/services/saleor";
 import { Search, Loader2, X } from "lucide-react";
 import styles from "./page.module.css";
 
@@ -14,6 +14,7 @@ export default function ExploreProductsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<SaleorCategory[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -28,8 +29,12 @@ export default function ExploreProductsPage() {
 
     async function loadProducts() {
       try {
-        const fetchedProducts = await getProducts(50);
+        const [fetchedProducts, fetchedCategories] = await Promise.all([
+          getProducts(50),
+          getCategories(50),
+        ]);
         setProducts(fetchedProducts);
+        setCategories(fetchedCategories);
       } catch (err) {
         console.error("Failed to fetch products:", err);
         setProducts([]);
@@ -41,13 +46,27 @@ export default function ExploreProductsPage() {
     loadProducts();
   }, []);
 
+  const matchedCategory = selectedCategory
+    ? categories.find(
+        (c) =>
+          c.id === selectedCategory ||
+          c.slug.toLowerCase() === selectedCategory.toLowerCase() ||
+          c.name.toLowerCase() === selectedCategory.toLowerCase()
+      )
+    : null;
+
   const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
+    if (!selectedCategory) return matchesSearch;
+
+    const targetId = matchedCategory?.id || selectedCategory;
+    const targetSlug = matchedCategory?.slug || selectedCategory;
     const matchesCategory =
-      !selectedCategory ||
-      product.category?.toLowerCase() === selectedCategory.toLowerCase() ||
-      product.categories?.includes(selectedCategory);
-    return matchesSearch && matchesCategory;
+      product.category === targetId ||
+      product.category?.toLowerCase() === targetSlug.toLowerCase() ||
+      product.categories?.includes(targetId) ||
+      product.categories?.includes(targetSlug);
+    return matchesSearch && Boolean(matchesCategory);
   });
 
   return (

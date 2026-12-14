@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { apiFetch } from "@/services/apiClient";
 import { getServerAuthToken } from "@/services/serverAuth";
+import { getProducts } from "@/services/saleor";
 
-function formatV1Cart(cart: any) {
+async function formatV1Cart(cart: any) {
   if (!cart) {
     return {
       success: true,
@@ -18,21 +19,34 @@ function formatV1Cart(cart: any) {
     };
   }
 
+  const productImageMap = new Map<string, string>();
+  try {
+    const products = await getProducts(100);
+    for (const p of products) {
+      if (p.id && p.image) {
+        productImageMap.set(p.id, p.image);
+      }
+    }
+  } catch {
+    // Ignore product lookup errors
+  }
+
   const currencySymbol = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || "₹";
   const items = (cart.items || []).map((item: any) => {
     const unitPrice = parseFloat(item.unit_price ?? "0") || 0;
     const lineTotal = parseFloat(item.line_total ?? "0") || unitPrice * (item.quantity || 1);
+    const productId = item.product_id || item.id;
     return {
-      id: item.id,
+      id: productId,
       itemId: item.id,
       checkoutLineId: item.id,
-      productId: item.product_id,
-      variantId: item.product_id,
+      productId,
+      variantId: productId,
       name: item.product_name || "Photo Frame",
       subtitle: item.sku ? `SKU: ${item.sku}` : "",
       price: `${currencySymbol}${unitPrice.toFixed(2)}`,
       numericPrice: unitPrice,
-      image: "",
+      image: productImageMap.get(productId) || "",
       quantity: Number(item.quantity || 1),
       size: "Standard",
       color: "",
@@ -60,7 +74,7 @@ export async function GET(request: Request) {
   try {
     const token = await getServerAuthToken(request);
     if (!token) {
-      return NextResponse.json({ ...formatV1Cart(null), guest: true });
+      return NextResponse.json({ ...(await formatV1Cart(null)), guest: true });
     }
 
     const res = await apiFetch<any>("/api/v1/cart", { token });
@@ -71,7 +85,7 @@ export async function GET(request: Request) {
       );
     }
 
-    return NextResponse.json(formatV1Cart(res.data));
+    return NextResponse.json(await formatV1Cart(res.data));
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to fetch cart";
     return NextResponse.json({ error: message }, { status: 500 });
@@ -117,7 +131,7 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json(formatV1Cart(res.data));
+    return NextResponse.json(await formatV1Cart(res.data));
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to add item to cart";
     return NextResponse.json({ error: message }, { status: 500 });
@@ -150,7 +164,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    return NextResponse.json(formatV1Cart(res.data));
+    return NextResponse.json(await formatV1Cart(res.data));
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to update cart item";
     return NextResponse.json({ error: message }, { status: 500 });
@@ -173,7 +187,7 @@ export async function DELETE(request: Request) {
       if (!res.ok) {
         return NextResponse.json({ error: res.error || "Failed to clear cart" }, { status: res.status || 400 });
       }
-      return NextResponse.json(formatV1Cart(null));
+      return NextResponse.json(await formatV1Cart(null));
     }
 
     if (!itemId) {
@@ -192,7 +206,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    return NextResponse.json(formatV1Cart(res.data));
+    return NextResponse.json(await formatV1Cart(res.data));
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to remove cart item";
     return NextResponse.json({ error: message }, { status: 500 });

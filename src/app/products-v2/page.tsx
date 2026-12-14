@@ -29,7 +29,7 @@ export default function ProductsV2Page() {
   const [showFilterPanel, setShowFilterPanel] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [categories, setCategories] = useState<{ id: string; name: string; emoji: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: string; rawId?: string; name: string; emoji: string }[]>([]);
   const [sizes, setSizes] = useState<string[]>(["All"]);
 
   useEffect(() => {
@@ -63,6 +63,7 @@ export default function ProductsV2Page() {
             { id: "all", name: "All", emoji: "🛍️" },
             ...fetchedCategories.map((c) => ({
               id: c.slug,
+              rawId: c.id,
               name: c.name,
               emoji: c.emoji || "🛍️",
             })),
@@ -113,11 +114,24 @@ export default function ProductsV2Page() {
     setSelectedPriceRange("custom");
   };
 
+  const matchedCatV2 =
+    selectedCategory === "all"
+      ? null
+      : categories.find(
+          (c) =>
+            c.id.toLowerCase() === selectedCategory.toLowerCase() ||
+            c.rawId === selectedCategory ||
+            c.name.toLowerCase() === selectedCategory.toLowerCase()
+        );
+
   const filteredProducts = products.filter((product) => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const targetId = matchedCatV2?.rawId || selectedCategory;
     const matchesCategory =
       selectedCategory === "all" ||
+      product.category === targetId ||
       product.category?.toLowerCase() === selectedCategory.toLowerCase() ||
+      product.categories?.includes(targetId) ||
       product.categories?.includes(selectedCategory);
     const matchesSize = selectedSize === "All" || product.sizes.includes(selectedSize);
     const matchesPrice = product.numericPrice >= minPrice && product.numericPrice <= maxPrice;

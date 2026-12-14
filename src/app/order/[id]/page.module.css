@@ -136,40 +136,40 @@
 }
 
 .circleCompleted {
-  background-color: var(--success);
-  color: var(--white);
+  background-color: #16a34a;
+  color: #ffffff;
 }
 
 .circleActive {
-  border-color: var(--accent);
-  background-color: var(--white);
-  color: var(--accent);
+  border-color: var(--accent, #4169e1);
+  background-color: #ffffff;
+  color: var(--accent, #4169e1);
 }
 
 .innerDot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: var(--accent);
+  background-color: var(--accent, #4169e1);
 }
 
 .circlePending {
-  border-color: rgba(var(--black-rgb), 0.08);
-  background-color: var(--white);
+  border-color: rgba(0, 0, 0, 0.16);
+  background-color: #ffffff;
 }
 
 .line {
   width: 2px;
   height: 38px;
-  background-color: rgba(var(--black-rgb), 0.05);
+  background-color: rgba(0, 0, 0, 0.1);
 }
 
 .lineCompleted {
-  background-color: var(--success);
+  background-color: #16a34a;
 }
 
 .linePending {
-  background-color: rgba(var(--black-rgb), 0.05);
+  background-color: rgba(0, 0, 0, 0.1);
 }
 
 .stepMeta {
