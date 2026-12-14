@@ -2,12 +2,18 @@
 
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
-import { Star, Plus, Minus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Minus, Zap } from "lucide-react";
 import FavoriteButton from "./FavoriteButton";
 import DetailsAddToCart from "./DetailsAddToCart";
 import PhotoUploader, { UploadedPhoto } from "./PhotoUploader";
+import CustomerInputsSection, {
+  CustomerMediaValue,
+  mediaValuesToUploadedPhotos,
+} from "./CustomerInputsSection";
 import { Product, ProductVariant, PhotoRequirement } from "@/data/products";
 import { useCart } from "@/context/CartContext";
+import { useToast } from "@/context/ToastContext";
 import layoutStyles from "@/app/product/[id]/page.module.css";
 import styles from "./ProductInteractiveSection.module.css";
 
@@ -16,7 +22,9 @@ interface ProductInteractiveSectionProps {
 }
 
 export default function ProductInteractiveSection({ product }: ProductInteractiveSectionProps) {
+  const router = useRouter();
   const { cartItems, updateQuantity } = useCart();
+  const { showToast } = useToast();
   
 
   const addedVariantsInCart = cartItems.filter(
@@ -29,6 +37,80 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
   const [selectedColor, setSelectedColor] = useState<string>("");
   const [displayPrice, setDisplayPrice] = useState<string>(product.price);
   const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhoto[]>([]);
+  const [textInputs, setTextInputs] = useState<Record<string, string>>({});
+  const [mediaInputs, setMediaInputs] = useState<Record<string, CustomerMediaValue>>({});
+
+  const hasCustomerSchema =
+    Boolean(product.customerInputSchema) &&
+    Object.keys(product.customerInputSchema || {}).length > 0;
+
+  const customerInputs: Record<string, string> = {};
+  if (hasCustomerSchema) {
+    for (const [k, v] of Object.entries(textInputs)) {
+      if (v.trim()) customerInputs[k] = v.trim();
+    }
+    for (const [k, m] of Object.entries(mediaInputs)) {
+      if (m) customerInputs[k] = m.fileUrl || m.name;
+    }
+  } else {
+    uploadedPhotos.forEach((p, idx) => {
+      customerInputs[p.fieldKey || `item_${idx + 1}`] = p.fileUrl || p.name;
+    });
+  }
+
+  const effectiveUploadedPhotos = hasCustomerSchema
+    ? mediaValuesToUploadedPhotos(mediaInputs)
+    : uploadedPhotos;
+
+  const handleBuyNow = () => {
+    if (hasCustomerSchema && product.customerInputSchema) {
+      for (const [key, cfg] of Object.entries(product.customerInputSchema)) {
+        if (cfg?.required && !customerInputs[key]?.trim()) {
+          showToast(`Please provide "${cfg.label || key}" before proceeding.`, "warning");
+          return;
+        }
+      }
+    } else if (product.photoRequirement && product.photoRequirement.minPhotos > 0) {
+      if (effectiveUploadedPhotos.length < product.photoRequirement.minPhotos) {
+        showToast(
+          `Please upload at least ${product.photoRequirement.minPhotos} photo(s) before proceeding.`,
+          "warning"
+        );
+        return;
+      }
+    }
+
+    const buyNowPayload = {
+      id: selectedVariant?.id || product.id,
+      productId: product.id,
+      variantId: selectedVariant?.id || product.id,
+      name: product.name,
+      subtitle: product.subtitle,
+      price: selectedVariant?.price || product.price,
+      numericPrice: selectedVariant?.numericPrice || product.numericPrice,
+      compareAtPrice: selectedVariant?.compareAtPrice || product.compareAtPrice,
+      image: selectedVariant?.image || product.image || "",
+      size: selectedSize || "Standard",
+      color: selectedColor || "",
+      quantity: 1,
+      customerInputs,
+      uploadedPhotos: effectiveUploadedPhotos,
+    };
+
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem("frameji_buy_now_item", JSON.stringify(buyNowPayload));
+      } catch {
+        // Ignore quota error if base64 image is huge; strip dataUrl
+        const stripped = {
+          ...buyNowPayload,
+          uploadedPhotos: effectiveUploadedPhotos.map((p) => ({ ...p, dataUrl: "" })),
+        };
+        sessionStorage.setItem("frameji_buy_now_item", JSON.stringify(stripped));
+      }
+    }
+    router.push(`/buy-now/${encodeURIComponent(product.slug || product.id)}`);
+  };
 
   const photoRequirement: PhotoRequirement = product.photoRequirement || {
     mode: product.frameType === "collage" ? "multiple" : "single",
@@ -179,29 +261,17 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
               </span>
             )}
           </div>
-          <span className={layoutStyles.price}>{displayPrice}</span>
+          <div className={layoutStyles.priceGroup}>
+            <span className={layoutStyles.price}>{displayPrice}</span>
+            {(selectedVariant?.compareAtPrice || product.compareAtPrice) && (
+              <span className={layoutStyles.comparePrice}>
+                {selectedVariant?.compareAtPrice || product.compareAtPrice}
+              </span>
+            )}
+          </div>
         </div>
 
         <p className={layoutStyles.description}>{product.description}</p>
-
-        {product.rating > 0 && (
-          <div className={layoutStyles.ratingRow}>
-            <div className={layoutStyles.stars}>
-              {[...Array(5)].map((_, i) => (
-                <Star
-                  key={i}
-                  size={15}
-                  fill={i < fullStarsCount ? "#ffcc00" : "none"}
-                  stroke={i < fullStarsCount ? "#ffcc00" : "#d1d1d6"}
-                  strokeWidth={2.5}
-                />
-              ))}
-            </div>
-            <span className={layoutStyles.ratingText}>
-              {product.rating} ({product.reviewsCount} reviews)
-            </span>
-          </div>
-        )}
 
         {/* Dynamic Selectors Row */}
         <div className={layoutStyles.optionsRow}>
@@ -254,28 +324,66 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
           )}
         </div>
 
-        {/* Customer Photo Upload */}
-        <PhotoUploader
-          frameType={product.frameType}
-          requirement={photoRequirement}
-          photos={uploadedPhotos}
-          onChange={setUploadedPhotos}
-        />
-
-        {/* Add to Cart Actions */}
-        <div className={layoutStyles.actionContainer}>
-          <DetailsAddToCart
-            id={product.id}
-            variantId={selectedVariant?.id || product.id}
-            name={product.name}
-            price={selectedVariant?.price || product.price}
-            numericPrice={selectedVariant?.numericPrice || product.numericPrice}
-            image={selectedVariant?.image || product.image || ""}
-            size={selectedSize}
-            color={selectedColor}
-            uploadedPhotos={uploadedPhotos}
-            minPhotosRequired={photoRequirement.minPhotos}
+        {/* Dynamic Customer Inputs (from product.customer_input_schema) */}
+        {hasCustomerSchema && product.customerInputSchema ? (
+          <CustomerInputsSection
+            productId={product.id}
+            schema={product.customerInputSchema}
+            textValues={textInputs}
+            mediaValues={mediaInputs}
+            onTextChange={(key, val) =>
+              setTextInputs((prev) => ({ ...prev, [key]: val }))
+            }
+            onMediaChange={(key, val) =>
+              setMediaInputs((prev) => {
+                const next = { ...prev };
+                if (val) {
+                  next[key] = val;
+                } else {
+                  delete next[key];
+                }
+                return next;
+              })
+            }
           />
+        ) : product.photoRequirement ? (
+          <PhotoUploader
+            productId={product.id}
+            frameType={product.frameType}
+            requirement={photoRequirement}
+            photos={uploadedPhotos}
+            onChange={setUploadedPhotos}
+          />
+        ) : null}
+
+        {/* Add to Cart & Buy Now Actions */}
+        <div className={layoutStyles.actionContainer}>
+          <div style={{ flex: 1 }}>
+            <DetailsAddToCart
+              id={product.id}
+              variantId={selectedVariant?.id || product.id}
+              name={product.name}
+              price={selectedVariant?.price || product.price}
+              numericPrice={selectedVariant?.numericPrice || product.numericPrice}
+              image={selectedVariant?.image || product.image || ""}
+              size={selectedSize}
+              color={selectedColor}
+              uploadedPhotos={effectiveUploadedPhotos}
+              minPhotosRequired={hasCustomerSchema ? 0 : product.photoRequirement?.minPhotos || 0}
+              customerInputs={customerInputs}
+              customerInputSchema={product.customerInputSchema}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <button
+              type="button"
+              className={layoutStyles.buyNowButton}
+              onClick={handleBuyNow}
+            >
+              <Zap size={16} strokeWidth={2.4} />
+              <span>Buy Now</span>
+            </button>
+          </div>
         </div>
 
         {/* List of Added Variants in Cart */}

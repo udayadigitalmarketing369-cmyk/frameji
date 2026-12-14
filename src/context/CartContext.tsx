@@ -55,6 +55,7 @@ export interface CartItem {
   productId?: string;
   totalPriceMinor?: number;
   uploadedPhotos?: UploadedPhoto[];
+  customerInputs?: Record<string, string>;
 }
 
 export interface Address {
@@ -553,6 +554,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           variantId: item.variantId || item.id,
           id: item.id,
           quantity: 1,
+          uploadedPhotos: item.uploadedPhotos || [],
+          customer_inputs: item.customerInputs || {},
         }),
       });
 

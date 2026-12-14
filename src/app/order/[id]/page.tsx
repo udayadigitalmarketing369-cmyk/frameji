@@ -61,69 +61,16 @@ export default function OrderDetailsPage({ params }: PageProps) {
   useEffect(() => {
     async function fetchOrderDetails() {
       try {
-        const token = typeof window !== "undefined" ? localStorage.getItem("saleor_auth_access_token") : null;
-        if (!token) {
+        const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`);
+        if (!res.ok) {
           setLoading(false);
           return;
         }
-
-        const graphqlUrl = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
-        const tenantId = process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
-        const query = `
-          query GetOrderDetails($id: ID!) {
-            node(id: $id) {
-              ... on Order {
-                id
-                created
-                status
-                shippingAddress {
-                  firstName
-                  lastName
-                  streetAddress1
-                  city
-                  postalCode
-                  country {
-                    code
-                  }
-                  phone
-                }
-                total {
-                  gross {
-                    amount
-                  }
-                }
-                lines {
-                  productName
-                  variantName
-                  quantity
-                  thumbnail {
-                    url
-                  }
-                  unitPrice {
-                    gross {
-                      amount
-                    }
-                  }
-                }
-              }
-            }
-          }
-        `;
-
-        const res = await fetch(graphqlUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Tenant-ID": tenantId,
-            "Authorization": `Bearer ${token}`
-          },
-          body: JSON.stringify({ query, variables: { id: orderId } })
-        });
         const resData = await res.json();
-        const rawOrder = resData?.data?.node;
+        const rawOrder = resData?.order;
 
         if (rawOrder) {
-          const createdDate = new Date(rawOrder.created);
+          const createdDate = new Date(rawOrder.created_at || Date.now());
           const dateStr = createdDate.toLocaleDateString("en-US", {
             month: "short",
             day: "2-digit",
@@ -131,46 +78,48 @@ export default function OrderDetailsPage({ params }: PageProps) {
           });
           const timeStr = createdDate.toLocaleTimeString("en-US", {
             hour: "2-digit",
-            minute: "2-digit"
+            minute: "2-digit",
           });
 
-          // Price Calculation
-          const totalVal = rawOrder.total?.gross?.amount || 0;
-          const isFreeShipping = totalVal > 40;
-          const shippingVal = isFreeShipping ? 0 : 5;
-          const subtotalVal = Math.max(0, totalVal - shippingVal);
+          const totalVal = parseFloat(rawOrder.total_amount ?? "0") || 0;
+          const shippingVal = parseFloat(rawOrder.shipping_amount ?? "0") || 0;
+          const subtotalVal = parseFloat(rawOrder.subtotal ?? "0") || Math.max(0, totalVal - shippingVal);
+          const isFreeShipping = shippingVal === 0;
 
-          // Steps Mapping
-          const isCancelled = rawOrder.status === "CANCELED";
-          const isFulfilled = rawOrder.status === "FULFILLED";
+          const rawStatus = String(rawOrder.status || "pending").toLowerCase();
+          const isCancelled = rawStatus === "cancelled" || rawStatus === "refunded";
+          const isDelivered = rawStatus === "delivered";
+          const isShipped = rawStatus === "shipped" || isDelivered;
+          const isProcessed = rawStatus === "processing" || isShipped;
+          const isConfirmed = rawStatus === "confirmed" || isProcessed || rawOrder.payment_status === "paid";
 
-          const steps = isCancelled ? [
-            { title: "Order Placed", time: dateStr + ", " + timeStr, completed: true },
-            { title: "Cancelled", time: "Processing Cancel", completed: true, active: true }
-          ] : [
-            { title: "Order Placed", time: dateStr + ", " + timeStr, completed: true },
-            { title: "Payment Confirmed", time: dateStr + ", " + timeStr, completed: true },
-            { title: "Processed & Packed", completed: isFulfilled || !isCancelled },
-            { title: "In Transit", completed: isFulfilled, active: !isFulfilled },
-            { title: "Delivered", completed: isFulfilled, active: isFulfilled }
-          ];
+          const steps = isCancelled
+            ? [
+                { title: "Order Placed", time: dateStr + ", " + timeStr, completed: true },
+                { title: rawStatus === "refunded" ? "Refunded" : "Cancelled", time: "Updated", completed: true, active: true },
+              ]
+            : [
+                { title: "Order Placed", time: dateStr + ", " + timeStr, completed: true },
+                { title: "Payment Confirmed", time: dateStr + ", " + timeStr, completed: isConfirmed },
+                { title: "Processed & Packed", completed: isProcessed },
+                { title: "In Transit", completed: isShipped, active: isShipped && !isDelivered },
+                { title: "Delivered", completed: isDelivered, active: isDelivered },
+              ];
 
-          // Address Mapping
-          const addr = rawOrder.shippingAddress || {};
+          const addr = rawOrder.shipping_address || {};
           const address = {
-            name: `${addr.firstName || "Guest"} ${addr.lastName || "Customer"}`,
-            street: addr.streetAddress1 || "No street address provided",
-            cityState: `${addr.city || ""}, ${addr.postalCode || ""}, ${addr.country?.code || ""}`,
-            phone: addr.phone || "N/A"
+            name: addr.recipient_name || "Customer",
+            street: addr.line1 || "No street address provided",
+            cityState: [addr.city, addr.state, addr.postal_code, addr.country].filter(Boolean).join(", "),
+            phone: addr.phone || "N/A",
           };
 
-          // Items Mapping
-          const items = (rawOrder.lines || []).map((line: any): OrderItem => ({
-            name: line.productName || "Product Item",
-            price: `${CURRENCY_SYMBOL}${(line.unitPrice?.gross?.amount || 0).toFixed(2)}`,
-            image: line.thumbnail?.url || "",
-            size: line.variantName || "Standard",
-            quantity: line.quantity || 1
+          const items = (rawOrder.items || []).map((line: any): OrderItem => ({
+            name: line.product_name || "Photo Frame",
+            price: `${CURRENCY_SYMBOL}${(parseFloat(line.unit_price ?? "0") || 0).toFixed(2)}`,
+            image: "",
+            size: line.sku || "Standard",
+            quantity: line.quantity || 1,
           }));
 
           setOrder({

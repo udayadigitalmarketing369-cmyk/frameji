@@ -292,7 +292,7 @@ export default function ProfilePage() {
                       } else if (item.id === "favourites") {
                         router.push("/favourites");
                       } else if (item.id === "shipping") {
-                        router.push("/addresses");
+                        router.push("/cart");
                       } else if (item.id === "promos") {
                         router.push("/coupons");
                       } else if (item.id === "logout") {

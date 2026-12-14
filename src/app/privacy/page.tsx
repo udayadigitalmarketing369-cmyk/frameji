@@ -63,7 +63,7 @@ export default function PrivacyPage() {
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}>5. Contact Information</h3>
             <p className={styles.sectionText}>
-              If you have any questions or concerns regarding our Privacy Policy or data security practices, please contact us at <strong>asha.royden@example.com</strong>.
+              If you have any questions or concerns regarding our Privacy Policy or data security practices, please contact us at <strong>hello@frameji.in</strong>.
             </p>
           </section>
         </div>

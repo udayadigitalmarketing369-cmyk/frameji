@@ -1,71 +1,66 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { getValidToken, fetchSaleorGraphQL } from "@/services/saleor";
+import { apiFetch } from "@/services/apiClient";
+import { getServerAuthToken } from "@/services/serverAuth";
 
 export async function GET(request: Request) {
   try {
-    let token: string | null = null;
-    const authHeader = request.headers.get("authorization");
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7).trim();
-    } else {
-      const cookieStore = await cookies();
-      token = await getValidToken(cookieStore);
-    }
-
+    const token = await getServerAuthToken(request);
     if (!token) {
-      return NextResponse.json({ success: true, orders: [], total: 0 });
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
-    const query = `
-      query GetUserOrders {
-        me {
-          orders(first: 50) {
-            edges {
-              node {
-                id
-                number
-                created
-                status
-                total {
-                  gross {
-                    amount
-                    currency
-                  }
-                }
-                lines {
-                  id
-                  productName
-                  variantName
-                  quantity
-                  thumbnail {
-                    url
-                  }
-                  unitPrice {
-                    gross {
-                      amount
-                      currency
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
+    const url = new URL(request.url);
+    const id = url.searchParams.get("id");
+
+    if (id) {
+      const res = await apiFetch<any>(`/api/v1/orders/${encodeURIComponent(id)}`, { token });
+      if (!res.ok) {
+        return NextResponse.json({ error: res.error || "Order not found" }, { status: res.status || 404 });
       }
-    `;
+      return NextResponse.json({ success: true, order: res.data });
+    }
 
-    const data = await fetchSaleorGraphQL(query, {}, token);
-    const edges = data?.me?.orders?.edges || [];
-    const orders = edges.map((e: any) => e.node);
+    const page = url.searchParams.get("page") || "1";
+    const pageSize = url.searchParams.get("page_size") || "20";
+    const status = url.searchParams.get("status");
+    const qs = new URLSearchParams({ page, page_size: pageSize });
+    if (status) qs.set("status", status);
 
-    return NextResponse.json({
-      success: true,
-      orders,
-      total: orders.length,
-    });
-  } catch (error: any) {
-    console.error("API /api/orders error:", error);
-    return NextResponse.json({ success: false, error: error.message, orders: [], total: 0 }, { status: 500 });
+    const res = await apiFetch<any>(`/api/v1/orders?${qs.toString()}`, { token });
+    if (!res.ok) {
+      return NextResponse.json({ error: res.error || "Failed to fetch orders" }, { status: res.status || 400 });
+    }
+
+    const orders = Array.isArray(res.data) ? res.data : res.data?.items || [];
+    return NextResponse.json({ success: true, orders, total: res.data?.total ?? orders.length });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch orders";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const token = await getServerAuthToken(request);
+    if (!token) {
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    if (body.action === "cancel" && body.order_id) {
+      const res = await apiFetch<any>(
+        `/api/v1/orders/${encodeURIComponent(body.order_id)}/cancel`,
+        { method: "POST", token }
+      );
+      if (!res.ok) {
+        return NextResponse.json({ error: res.error || "Failed to cancel order" }, { status: res.status || 400 });
+      }
+      return NextResponse.json({ success: true, order: res.data });
+    }
+
+    return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Order action failed";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

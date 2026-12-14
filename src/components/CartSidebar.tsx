@@ -223,7 +223,7 @@ export default function CartSidebar() {
                       className={styles.addAddressLink}
                       onClick={() => {
                         setSidebarOpen(false);
-                        router.push("/addresses");
+                        router.push("/cart");
                       }}
                     >
                       Add Address
@@ -279,7 +279,7 @@ export default function CartSidebar() {
                           className={styles.manageAddressBtnInline}
                           onClick={() => {
                             setSidebarOpen(false);
-                            router.push("/addresses");
+                            router.push("/cart");
                           }}
                         >
                           Manage Addresses

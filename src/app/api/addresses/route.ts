@@ -1,75 +1,86 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import {
-  getValidToken,
-  getCustomerAddresses,
-  createCustomerAddress,
-  updateCustomerAddress,
-  deleteCustomerAddress,
-} from "@/services/saleor";
+import { apiFetch } from "@/services/apiClient";
+import { getServerAuthToken } from "@/services/serverAuth";
 
-async function getAuthToken(request: Request): Promise<string | null> {
-  // Check Authorization header first
-  const authHeader = request.headers.get("authorization");
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    return authHeader.substring(7).trim();
-  }
-  // Otherwise check cookieStore
-  const cookieStore = await cookies();
-  return getValidToken(cookieStore);
+function mapV1Address(addr: any) {
+  return {
+    id: addr.id,
+    name: addr.recipient_name || addr.label || "Address",
+    street: addr.line1 || "",
+    streetAddress1: addr.line1 || "",
+    streetAddress2: addr.line2 || "",
+    city: addr.city || "",
+    state: addr.state || "",
+    cityState: [addr.city, addr.state].filter(Boolean).join(", "),
+    postalCode: addr.postal_code || "",
+    country: addr.country || "IN",
+    phone: addr.phone || "",
+    isDefault: Boolean(addr.is_default),
+    isDefaultShippingAddress: Boolean(addr.is_default),
+  };
 }
 
 export async function GET(request: Request) {
   try {
-    const token = await getAuthToken(request);
+    const token = await getServerAuthToken(request);
     if (!token) {
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
-    const addresses = await getCustomerAddresses(token);
+    const res = await apiFetch<any[]>("/api/v1/users/me/addresses", { token });
+    if (!res.ok) {
+      return NextResponse.json({ error: res.error || "Failed to fetch addresses" }, { status: res.status || 400 });
+    }
+
+    const addresses = (res.data || []).map(mapV1Address);
     return NextResponse.json({ success: true, addresses });
-  } catch (error: any) {
-    console.error("API /api/addresses GET error:", error);
-    return NextResponse.json({ error: error.message || "Failed to fetch addresses" }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch addresses";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const token = await getAuthToken(request);
+    const token = await getServerAuthToken(request);
     if (!token) {
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
     const body = await request.json();
-    const input = {
-      name: body.name || [body.firstName, body.lastName].filter(Boolean).join(" ") || "Address",
+    const payload = {
+      label: body.label || "home",
+      recipient_name: body.name || body.recipient_name || [body.firstName, body.lastName].filter(Boolean).join(" ") || "Customer",
       phone: body.phone || "",
-      street: body.street || body.streetAddress1 || body.addressLine1 || "",
+      line1: body.street || body.streetAddress1 || body.line1 || "",
+      line2: body.streetAddress2 || body.line2 || null,
       city: body.city || "",
       state: body.state || body.countryArea || "",
-      postalCode: body.postalCode || "",
-      country: body.country || "India",
-      latitude: body.latitude != null ? parseFloat(body.latitude) : undefined,
-      longitude: body.longitude != null ? parseFloat(body.longitude) : undefined,
-      isDefault: Boolean(body.isDefault ?? body.isDefaultShippingAddress),
+      postal_code: body.postalCode || body.postal_code || "",
+      country: body.country || "IN",
+      is_default: Boolean(body.isDefault ?? body.is_default ?? body.isDefaultShippingAddress),
     };
 
-    const address = await createCustomerAddress(input, token);
-    if (!address) {
-      return NextResponse.json({ error: "Failed to create customer address" }, { status: 400 });
+    const res = await apiFetch<any>("/api/v1/users/me/addresses", {
+      method: "POST",
+      token,
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok || !res.data) {
+      return NextResponse.json({ error: res.error || "Failed to create address" }, { status: res.status || 400 });
     }
 
-    return NextResponse.json({ success: true, address });
-  } catch (error: any) {
-    console.error("API /api/addresses POST error:", error);
-    return NextResponse.json({ error: error.message || "Failed to create address" }, { status: 500 });
+    return NextResponse.json({ success: true, address: mapV1Address(res.data) });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to create address";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const token = await getAuthToken(request);
+    const token = await getServerAuthToken(request);
     if (!token) {
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
@@ -80,62 +91,66 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Address ID is required" }, { status: 400 });
     }
 
-    const rawInput = body.input || body;
-    const input: any = {};
-    if (rawInput.name !== undefined) input.name = rawInput.name;
-    if (rawInput.phone !== undefined) input.phone = rawInput.phone;
-    if (rawInput.street !== undefined || rawInput.streetAddress1 !== undefined) {
-      input.street = rawInput.street || rawInput.streetAddress1;
+    const raw = body.input || body;
+    const payload: Record<string, any> = {};
+    if (raw.name !== undefined || raw.recipient_name !== undefined) payload.recipient_name = raw.name || raw.recipient_name;
+    if (raw.phone !== undefined) payload.phone = raw.phone;
+    if (raw.street !== undefined || raw.streetAddress1 !== undefined || raw.line1 !== undefined) {
+      payload.line1 = raw.street || raw.streetAddress1 || raw.line1;
     }
-    if (rawInput.city !== undefined) input.city = rawInput.city;
-    if (rawInput.state !== undefined || rawInput.countryArea !== undefined) {
-      input.state = rawInput.state || rawInput.countryArea;
+    if (raw.streetAddress2 !== undefined || raw.line2 !== undefined) {
+      payload.line2 = raw.streetAddress2 || raw.line2;
     }
-    if (rawInput.postalCode !== undefined) input.postalCode = rawInput.postalCode;
-    if (rawInput.country !== undefined) input.country = rawInput.country;
-    if (rawInput.latitude !== undefined) input.latitude = rawInput.latitude != null ? parseFloat(rawInput.latitude) : undefined;
-    if (rawInput.longitude !== undefined) input.longitude = rawInput.longitude != null ? parseFloat(rawInput.longitude) : undefined;
-    if (rawInput.isDefault !== undefined) input.isDefault = Boolean(rawInput.isDefault);
-
-    const address = await updateCustomerAddress(id, input, token);
-    if (!address) {
-      return NextResponse.json({ error: "Failed to update customer address" }, { status: 400 });
+    if (raw.city !== undefined) payload.city = raw.city;
+    if (raw.state !== undefined || raw.countryArea !== undefined) payload.state = raw.state || raw.countryArea;
+    if (raw.postalCode !== undefined || raw.postal_code !== undefined) payload.postal_code = raw.postalCode || raw.postal_code;
+    if (raw.country !== undefined) payload.country = raw.country;
+    if (raw.isDefault !== undefined || raw.is_default !== undefined) {
+      payload.is_default = Boolean(raw.isDefault ?? raw.is_default);
     }
 
-    return NextResponse.json({ success: true, address });
-  } catch (error: any) {
-    console.error("API /api/addresses PUT error:", error);
-    return NextResponse.json({ error: error.message || "Failed to update address" }, { status: 500 });
+    const res = await apiFetch<any>(`/api/v1/users/me/addresses/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok || !res.data) {
+      return NextResponse.json({ error: res.error || "Failed to update address" }, { status: res.status || 400 });
+    }
+
+    return NextResponse.json({ success: true, address: mapV1Address(res.data) });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update address";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function DELETE(request: Request) {
   try {
-    const token = await getAuthToken(request);
+    const token = await getServerAuthToken(request);
     if (!token) {
       return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
     const url = new URL(request.url);
-    let id = url.searchParams.get("id");
-
-    if (!id) {
-      try {
-        const body = await request.json();
-        id = body?.id;
-      } catch {
-        // body might be empty in a standard DELETE request
-      }
-    }
-
+    const id = url.searchParams.get("id");
     if (!id) {
       return NextResponse.json({ error: "Address ID is required" }, { status: 400 });
     }
 
-    const success = await deleteCustomerAddress(id, token);
-    return NextResponse.json({ success });
-  } catch (error: any) {
-    console.error("API /api/addresses DELETE error:", error);
-    return NextResponse.json({ error: error.message || "Failed to delete address" }, { status: 500 });
+    const res = await apiFetch(`/api/v1/users/me/addresses/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      token,
+    });
+
+    if (!res.ok) {
+      return NextResponse.json({ error: res.error || "Failed to delete address" }, { status: res.status || 400 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to delete address";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

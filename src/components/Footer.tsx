@@ -61,11 +61,6 @@ export default function Footer() {
                 Privacy Policy
               </Link>
             </li>
-            <li>
-              <Link href="/addresses" className={styles.link}>
-                Shipping Addresses
-              </Link>
-            </li>
           </ul>
         </div>
 
@@ -75,20 +70,20 @@ export default function Footer() {
           <ul className={styles.contactList}>
             <li>
               <span className={styles.contactLabel}>Email:</span>
-              <a href="mailto:hello@frameji.com" className={styles.contactValue}>
-                hello@frameji.com
+              <a href="mailto:hello@frameji.in" className={styles.contactValue}>
+                hello@frameji.in
               </a>
             </li>
             <li>
               <span className={styles.contactLabel}>Phone:</span>
-              <a href="tel:+919876543210" className={styles.contactValue}>
-                +91 98765 43210
+              <a href="tel:+919944522104" className={styles.contactValue}>
+                +91 99445 22104
               </a>
             </li>
             <li>
               <span className={styles.contactLabel}>Store Address:</span>
               <span className={styles.contactValue}>
-                42 Gallery Lane, Indiranagar, Bengaluru, India
+                RR Complex, 7/147, Kalangani PO, Namakkal, Tamil Nadu 637014
               </span>
             </li>
           </ul>
@@ -97,7 +92,7 @@ export default function Footer() {
 
       <div className={styles.bottomRow}>
         <span className={styles.copyright}>
-          © {new Date().getFullYear()} Frameji. All rights reserved.
+          © {new Date().getFullYear()} Frameji.in. All rights reserved.
         </span>
       </div>
     </footer>

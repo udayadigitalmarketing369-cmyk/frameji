@@ -207,11 +207,25 @@
   text-overflow: ellipsis;
 }
 
+.priceRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 1px;
+  flex-wrap: wrap;
+}
+
 .price {
   font-size: 14px;
   font-weight: 700;
   color: var(--text-primary);
-  margin-top: 1px;
+}
+
+.comparePrice {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: line-through;
 }
 
 .cartWrapper {

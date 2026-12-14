@@ -32,7 +32,6 @@ export default function BottomNav() {
       pathname?.startsWith("/profile") ||
       pathname?.startsWith("/orders") ||
       pathname?.startsWith("/order") ||
-      pathname?.startsWith("/addresses") ||
       pathname?.startsWith("/coupons")
     ) {
       return "profile";

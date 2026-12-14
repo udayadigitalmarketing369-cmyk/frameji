@@ -1,78 +1,8 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import {
-  getValidToken,
-  createCartREST,
-  getCartREST,
-  addItemToCartREST,
-  updateCartItemQuantityREST,
-  removeCartItemREST,
-  clearCartREST,
-  getProducts,
-  getProductById,
-  getProductDetailsREST,
-} from "@/services/saleor";
+import { apiFetch } from "@/services/apiClient";
+import { getServerAuthToken } from "@/services/serverAuth";
 
-async function getAuthAndSession(request: Request) {
-  const cookieStore = await cookies();
-  let token = null;
-
-  const authHeader = request.headers.get("authorization");
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    token = authHeader.substring(7).trim();
-  } else {
-    token = await getValidToken(cookieStore);
-  }
-
-  let cartId = request.headers.get("x-cart-id") || cookieStore.get("saleor_cart_id")?.value;
-  let guestSessionId = cookieStore.get("saleor_guest_session_id")?.value;
-
-  if (!guestSessionId) {
-    guestSessionId = "gst_sess_" + Math.random().toString(36).substring(2) + Date.now().toString(36);
-    cookieStore.set("saleor_guest_session_id", guestSessionId, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 30, // 30 days
-      httpOnly: false,
-    });
-  }
-
-  return { token, cartId, guestSessionId, cookieStore };
-}
-
-async function getOrCreateCartId(
-  requestedCartId: string | null | undefined,
-  guestSessionId: string,
-  token: string | null,
-  cookieStore: any
-): Promise<string> {
-  if (requestedCartId) {
-    const existing = await getCartREST(requestedCartId, token || undefined);
-    if (existing && existing.id && existing.status === "active") {
-      return existing.id;
-    }
-  }
-
-  // Create new cart
-  const newCart = await createCartREST(
-    guestSessionId,
-    undefined,
-    "INR",
-    token || undefined
-  );
-
-  if (newCart && newCart.id) {
-    cookieStore.set("saleor_cart_id", newCart.id, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 30,
-      httpOnly: false,
-    });
-    return newCart.id;
-  }
-
-  throw new Error("Failed to create shopping cart");
-}
-
-async function formatCartResponse(cart: any) {
+function formatV1Cart(cart: any) {
   if (!cart) {
     return {
       success: true,
@@ -88,309 +18,183 @@ async function formatCartResponse(cart: any) {
     };
   }
 
-  const productsMap = new Map<string, any>();
-  try {
-    const catalog = await getProducts(100);
-    for (const p of catalog) {
-      if (p.id) {
-        productsMap.set(p.id, p);
-        productsMap.set(p.id.toLowerCase(), p);
-      }
-      if (p.code) {
-        productsMap.set(p.code, p);
-        productsMap.set(p.code.toLowerCase(), p);
-      }
-      if (p.slug) {
-        productsMap.set(p.slug, p);
-        productsMap.set(p.slug.toLowerCase(), p);
-      }
-      if (p.variants) {
-        for (const v of p.variants) {
-          const varObj = { ...v, productName: p.name, productImage: p.image };
-          if (v.id) {
-            productsMap.set(v.id, varObj);
-            productsMap.set(v.id.toLowerCase(), varObj);
-          }
-          if (v.sku) {
-            productsMap.set(v.sku, varObj);
-            productsMap.set(v.sku.toLowerCase(), varObj);
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("Could not load catalog for cart mapping:", err);
-  }
+  const currencySymbol = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || "₹";
+  const items = (cart.items || []).map((item: any) => {
+    const unitPrice = parseFloat(item.unit_price ?? "0") || 0;
+    const lineTotal = parseFloat(item.line_total ?? "0") || unitPrice * (item.quantity || 1);
+    return {
+      id: item.id,
+      itemId: item.id,
+      checkoutLineId: item.id,
+      productId: item.product_id,
+      variantId: item.product_id,
+      name: item.product_name || "Photo Frame",
+      subtitle: item.sku ? `SKU: ${item.sku}` : "",
+      price: `${currencySymbol}${unitPrice.toFixed(2)}`,
+      numericPrice: unitPrice,
+      image: "",
+      quantity: Number(item.quantity || 1),
+      size: "Standard",
+      color: "",
+      totalPriceMinor: Math.round(lineTotal * 100),
+      customer_inputs: item.customer_inputs || {},
+    };
+  });
 
-  const items = await Promise.all(
-    (cart.items || []).map(async (item: any) => {
-      let vMatch = item.variant_id
-        ? productsMap.get(item.variant_id) || productsMap.get(String(item.variant_id).toLowerCase())
-        : null;
-      let pMatch = item.product_id
-        ? productsMap.get(item.product_id) || productsMap.get(String(item.product_id).toLowerCase())
-        : null;
-
-      // If missing from cached map, resolve directly via catalog product query
-      if (!pMatch && item.product_id) {
-        try {
-          const fetchedProd = await getProductById(item.product_id);
-          if (fetchedProd) {
-            pMatch = fetchedProd;
-            const fVar = fetchedProd.variants?.find(
-              (v) => v.id === item.variant_id || (v.sku && v.sku === item.variant_id)
-            );
-            if (fVar) {
-              vMatch = { ...fVar, productName: fetchedProd.name, productImage: fetchedProd.image };
-            }
-          }
-        } catch (_) {}
-      }
-
-      if (!vMatch && item.variant_id && !pMatch) {
-        try {
-          const fetchedProd = await getProductById(item.variant_id);
-          if (fetchedProd) {
-            pMatch = fetchedProd;
-            const fVar = fetchedProd.variants?.find(
-              (v) => v.id === item.variant_id || (v.sku && v.sku === item.variant_id)
-            );
-            if (fVar) {
-              vMatch = { ...fVar, productName: fetchedProd.name, productImage: fetchedProd.image };
-            }
-          }
-        } catch (_) {}
-      }
-
-      // If variant was not matched directly but product has variants, match inside product
-      if (!vMatch && pMatch?.variants && item.variant_id) {
-        const found = pMatch.variants.find(
-          (v: any) => v.id === item.variant_id || (v.sku && v.sku === item.variant_id)
-        );
-        if (found) {
-          vMatch = { ...found, productName: pMatch.name, productImage: pMatch.image };
-        }
-      }
-
-      const name = vMatch?.productName || pMatch?.name || vMatch?.name || "Product Item";
-      // Priority: 1. Variant image from API, 2. Product primary image from API, 3. Empty string
-      const image = vMatch?.image || pMatch?.image || "";
-      const numericPrice = (item.unit_price_minor || 0) / 100;
-      const size = vMatch?.sizes?.[0] || vMatch?.name || "Single";
-      const color = vMatch?.colors?.[0] || "";
-
-      return {
-        id: item.variant_id || item.id,
-        itemId: item.id,
-        productId: item.product_id || pMatch?.id,
-        variantId: item.variant_id || vMatch?.id,
-        name,
-        price: `${process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || "₹"}${numericPrice.toFixed(2)}`,
-        numericPrice,
-        image,
-        quantity: Number(item.quantity || 1),
-        size,
-        color,
-        totalPriceMinor: item.total_price_minor || (item.quantity * item.unit_price_minor),
-      };
-    })
-  );
-
-  const subtotal = (cart.subtotal_minor || 0) / 100;
-  const discountAmount = (cart.discount_amount_minor || 0) / 100;
-  const appliedCoupon = cart.coupon_code || null;
-  const shippingCost = items.length > 0 ? (appliedCoupon === "FREESHIP" ? 0 : 5.00) : 0;
-  const totalAmount = Math.max(0, subtotal - discountAmount + shippingCost);
-
+  const subtotal = parseFloat(cart.subtotal ?? "0") || 0;
   return {
     success: true,
     cartId: cart.id,
-    currency: cart.currency || "INR",
+    currency: "INR",
     items,
-    itemsCount: items.reduce((acc: number, it: any) => acc + it.quantity, 0),
+    itemsCount: Number(cart.item_count ?? items.length),
     subtotal,
-    shippingCost,
-    discountAmount,
-    totalAmount,
-    appliedCoupon,
-    discountType: cart.discount_type || null,
-    discountPercentage: cart.discount_percentage || 0,
+    shippingCost: 0,
+    discountAmount: 0,
+    totalAmount: subtotal,
+    appliedCoupon: null,
   };
-}
-
-async function resolveProductAndVariant(
-  productId?: string,
-  variantId?: string,
-  token?: string
-): Promise<{ resolvedProductId: string; resolvedVariantId: string } | null> {
-  // If variantId is given and distinct from productId, we already have both
-  if (variantId && productId && variantId !== productId) {
-    return { resolvedProductId: productId, resolvedVariantId: variantId };
-  }
-
-  // If productId is given (or variantId equals productId), look up variants for this product
-  const targetProdId = productId || variantId;
-  if (targetProdId) {
-    try {
-      const prodDetails = await getProductDetailsREST(targetProdId, token);
-      if (prodDetails && prodDetails.id) {
-        const firstVariantId = prodDetails.variants?.[0]?.id;
-        return {
-          resolvedProductId: prodDetails.id,
-          resolvedVariantId: firstVariantId || prodDetails.id,
-        };
-      }
-    } catch (err) {
-      console.warn("Could not fetch product details to resolve variant:", err);
-    }
-
-    try {
-      const prod = await getProductById(targetProdId);
-      if (prod && prod.id) {
-        const firstVarId = prod.variants?.[0]?.id;
-        return {
-          resolvedProductId: prod.id,
-          resolvedVariantId: firstVarId || prod.id,
-        };
-      }
-    } catch (_) {}
-  }
-
-  if (targetProdId) {
-    return { resolvedProductId: targetProdId, resolvedVariantId: targetProdId };
-  }
-
-  return null;
 }
 
 export async function GET(request: Request) {
   try {
-    const { token, cartId: cookieCartId, guestSessionId, cookieStore } = await getAuthAndSession(request);
-    const { searchParams } = new URL(request.url);
-    const paramCartId = searchParams.get("cartId");
-    const activeCartId = paramCartId || cookieCartId;
-
-    if (!activeCartId) {
-      return NextResponse.json(await formatCartResponse(null));
+    const token = await getServerAuthToken(request);
+    if (!token) {
+      return NextResponse.json({ ...formatV1Cart(null), guest: true });
     }
 
-    const cart = await getCartREST(activeCartId, token || undefined);
-    return NextResponse.json(await formatCartResponse(cart));
-  } catch (error: any) {
-    console.error("GET /api/cart error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const res = await apiFetch<any>("/api/v1/cart", { token });
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: res.error || "Failed to fetch cart" },
+        { status: res.status || 400 }
+      );
+    }
+
+    return NextResponse.json(formatV1Cart(res.data));
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch cart";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const { token, cartId: cookieCartId, guestSessionId, cookieStore } = await getAuthAndSession(request);
-    const body = await request.json().catch(() => ({}));
-    const paramCartId = body.cartId;
+    const token = await getServerAuthToken(request);
+    if (!token) {
+      return NextResponse.json({ error: "Guest mode", guest: true }, { status: 401 });
+    }
 
-    const cartId = await getOrCreateCartId(paramCartId || cookieCartId, guestSessionId, token, cookieStore);
+    const body = await request.json();
+    const productId = body.product_id || body.productId || body.id;
+    if (!productId) {
+      return NextResponse.json({ error: "product_id is required" }, { status: 400 });
+    }
 
-    const rawProductId = body.productId || body.id;
-    const rawVariantId = body.variantId || body.id;
-    const quantity = Number(body.quantity || 1);
+    const customerInputs: Record<string, any> = { ...(body.customer_inputs || {}) };
+    if (Array.isArray(body.uploadedPhotos)) {
+      body.uploadedPhotos.forEach((p: any, idx: number) => {
+        const key = p.fieldKey || `item_${idx + 1}`;
+        const val = p.fileUrl || p.name;
+        if (val) customerInputs[key] = val;
+      });
+    }
 
-    const resolved = await resolveProductAndVariant(rawProductId, rawVariantId, token || undefined);
+    const res = await apiFetch<any>("/api/v1/cart/items", {
+      method: "POST",
+      token,
+      body: JSON.stringify({
+        product_id: productId,
+        quantity: Number(body.quantity || 1),
+        ...(Object.keys(customerInputs).length > 0 ? { customer_inputs: customerInputs } : {}),
+      }),
+    });
 
-    if (resolved) {
-      await addItemToCartREST(
-        cartId,
-        resolved.resolvedProductId,
-        resolved.resolvedVariantId,
-        quantity,
-        token || undefined
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: res.error || "Failed to add item to cart" },
+        { status: res.status || 400 }
       );
     }
 
-    const updatedCart = await getCartREST(cartId, token || undefined);
-    return NextResponse.json(await formatCartResponse(updatedCart));
-  } catch (error: any) {
-    console.error("POST /api/cart error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(formatV1Cart(res.data));
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to add item to cart";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const { token, cartId: cookieCartId } = await getAuthAndSession(request);
+    const token = await getServerAuthToken(request);
+    if (!token) {
+      return NextResponse.json({ error: "Guest mode", guest: true }, { status: 401 });
+    }
+
     const body = await request.json();
-    const cartId = body.cartId || cookieCartId;
-    const quantity = Number(body.quantity);
-
-    if (!cartId) {
-      return NextResponse.json({ error: "cartId is required" }, { status: 400 });
+    const itemId = body.itemId || body.item_id || body.id;
+    if (!itemId) {
+      return NextResponse.json({ error: "item_id is required" }, { status: 400 });
     }
 
-    let targetItemId = body.itemId;
-    if (!targetItemId) {
-      const currentCart = await getCartREST(cartId, token || undefined);
-      const match = (currentCart?.items || []).find(
-        (i: any) => i.id === body.id || i.variant_id === body.id || i.variant_id === body.variantId
+    const res = await apiFetch<any>(`/api/v1/cart/items/${encodeURIComponent(itemId)}`, {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ quantity: Number(body.quantity ?? 1) }),
+    });
+
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: res.error || "Failed to update cart item" },
+        { status: res.status || 400 }
       );
-      if (match) {
-        targetItemId = match.id;
-      } else {
-        targetItemId = body.id;
-      }
     }
 
-    if (!targetItemId) {
-      return NextResponse.json({ error: "itemId is required" }, { status: 400 });
-    }
-
-    if (quantity <= 0) {
-      await removeCartItemREST(cartId, targetItemId, token || undefined);
-    } else {
-      await updateCartItemQuantityREST(cartId, targetItemId, quantity, token || undefined);
-    }
-
-    const updatedCart = await getCartREST(cartId, token || undefined);
-    return NextResponse.json(await formatCartResponse(updatedCart));
-  } catch (error: any) {
-    console.error("PUT /api/cart error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(formatV1Cart(res.data));
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update cart item";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function DELETE(request: Request) {
   try {
-    const { token, cartId: cookieCartId } = await getAuthAndSession(request);
-    const { searchParams } = new URL(request.url);
-    const paramCartId = searchParams.get("cartId");
-    let itemId = searchParams.get("itemId");
-    const variantId = searchParams.get("variantId") || searchParams.get("id");
-    const isClearAll = searchParams.get("clear") === "true" || searchParams.get("all") === "true";
-    const cartId = paramCartId || cookieCartId;
-
-    if (!cartId) {
-      return NextResponse.json({ error: "cartId is required" }, { status: 400 });
+    const token = await getServerAuthToken(request);
+    if (!token) {
+      return NextResponse.json({ error: "Guest mode", guest: true }, { status: 401 });
     }
 
-    if (!itemId && variantId && !isClearAll) {
-      const currentCart = await getCartREST(cartId, token || undefined);
-      const match = (currentCart?.items || []).find(
-        (i: any) => i.id === variantId || i.variant_id === variantId
-      );
-      if (match) {
-        itemId = match.id;
+    const url = new URL(request.url);
+    const clear = url.searchParams.get("clear") === "true";
+    const itemId = url.searchParams.get("itemId") || url.searchParams.get("item_id");
+
+    if (clear) {
+      const res = await apiFetch("/api/v1/cart", { method: "DELETE", token });
+      if (!res.ok) {
+        return NextResponse.json({ error: res.error || "Failed to clear cart" }, { status: res.status || 400 });
       }
+      return NextResponse.json(formatV1Cart(null));
     }
 
-    if (itemId && !isClearAll) {
-      await removeCartItemREST(cartId, itemId, token || undefined);
-    } else {
-      await clearCartREST(cartId, token || undefined);
+    if (!itemId) {
+      return NextResponse.json({ error: "itemId is required" }, { status: 400 });
     }
 
-    const updatedCart = await getCartREST(cartId, token || undefined);
-    return NextResponse.json(await formatCartResponse(updatedCart));
-  } catch (error: any) {
-    console.error("DELETE /api/cart error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const res = await apiFetch<any>(`/api/v1/cart/items/${encodeURIComponent(itemId)}`, {
+      method: "DELETE",
+      token,
+    });
+
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: res.error || "Failed to remove cart item" },
+        { status: res.status || 400 }
+      );
+    }
+
+    return NextResponse.json(formatV1Cart(res.data));
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to remove cart item";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
-

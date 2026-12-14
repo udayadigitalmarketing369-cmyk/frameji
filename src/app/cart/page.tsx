@@ -169,7 +169,7 @@ export default function MobileCartPage() {
           type: "warning",
           confirmText: "Add Address",
           cancelText: "Cancel",
-          onConfirm: () => router.push("/addresses"),
+          onConfirm: () => openAddAddressModal(),
         });
         return;
       }
@@ -205,14 +205,26 @@ export default function MobileCartPage() {
     }
 
     try {
-      // 2. Call /api/checkout/initiate (which invokes POST /api/v1/checkout/initiate)
+      // 2. Call /api/checkout/initiate (creates order + initiates Razorpay payment)
       const resOrder = await fetch("/api/checkout/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: user?.id || "bea5bb32-5ce6-4d0f-a2f5-977fede3225e",
-          tenant_id: process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7",
-          cart_id: cartId || (typeof window !== "undefined" ? localStorage.getItem("saleor_cart_id") : undefined),
+          address_id: selectedAddress?.id,
+          provider: "razorpay",
+          shipping_amount: shippingCost.toFixed(2),
+          discount_amount: discountAmount.toFixed(2),
+          shipping_address: !selectedAddress
+            ? {
+                recipient_name: guestName,
+                phone: guestPhone,
+                line1: guestStreet,
+                city: guestCityState.split(",")[0]?.trim() || guestCityState || "City",
+                state: guestCityState.split(",")[1]?.trim() || "State",
+                postal_code: guestCityState.split(",")[2]?.trim() || "000000",
+                country: guestCountry || "IN",
+              }
+            : undefined,
         }),
       });
 
@@ -233,7 +245,7 @@ export default function MobileCartPage() {
         key: orderData.key_id || orderData.payment_gateway?.key_id || orderData.keyId,
         amount: orderData.amount,
         currency: orderData.currency || "INR",
-        name: orderData.payment_gateway?.gateway_name || "Frameji Store",
+        name: orderData.payment_gateway?.gateway_name || "Frameji.in",
         description: `Order #${orderData.order_number || orderData.order_id}`,
         order_id: orderData.order_id || orderData.orderId,
         handler: async function (response: any) {
@@ -241,6 +253,18 @@ export default function MobileCartPage() {
             if (!response?.razorpay_payment_id) {
               showToast("Payment was not completed by the gateway. Please try again.", "error");
               return;
+            }
+
+            if (orderData.payment_id) {
+              await fetch("/api/verify-payment", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  payment_id: orderData.payment_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  succeed: true,
+                }),
+              });
             }
 
             clearCart();
@@ -279,8 +303,19 @@ export default function MobileCartPage() {
       };
 
       const rzp = new (window as any).Razorpay(options);
-      rzp.on("payment.failed", function (failResponse: any) {
+      rzp.on("payment.failed", async function (failResponse: any) {
         console.error("Razorpay payment failed:", failResponse.error);
+        if (orderData.payment_id) {
+          await fetch("/api/verify-payment", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              payment_id: orderData.payment_id,
+              provider_payment_id: orderData.order_id,
+              succeed: false,
+            }),
+          }).catch(() => {});
+        }
         setIsProcessingCheckout(false);
         showDialog({
           title: "Payment Failed",
@@ -290,6 +325,7 @@ export default function MobileCartPage() {
         });
       });
       rzp.open();
+      setIsProcessingCheckout(false);
     } catch (err: any) {
       console.error("Razorpay setup error:", err);
       setIsProcessingCheckout(false);
@@ -632,13 +668,6 @@ export default function MobileCartPage() {
                                 style={{ background: "var(--foreground)", color: "var(--background)" }}
                               >
                                 + Add Address
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.manageAddressBtnInline}
-                                onClick={() => router.push("/addresses")}
-                              >
-                                Manage All
                               </button>
                             </div>
                           </div>

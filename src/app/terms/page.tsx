@@ -63,7 +63,7 @@ export default function TermsPage() {
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}>5. Contact Information</h3>
             <p className={styles.sectionText}>
-              For any questions, clarifications, or support requests regarding these Terms and Conditions, please email us at <strong>asha.royden@example.com</strong>.
+              For any questions, clarifications, or support requests regarding these Terms and Conditions, please email us at <strong>hello@frameji.in</strong>.
             </p>
           </section>
         </div>

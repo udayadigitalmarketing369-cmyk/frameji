@@ -1,49 +1,49 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import {
-  getValidToken,
-  mergeGuestCartREST,
-  getCartREST,
-} from "@/services/saleor";
+import { apiFetch } from "@/services/apiClient";
+import { getServerAuthToken } from "@/services/serverAuth";
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies();
-    let token = null;
-
-    const authHeader = request.headers.get("authorization");
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7).trim();
-    } else {
-      token = await getValidToken(cookieStore);
-    }
-
+    const token = await getServerAuthToken(request);
     if (!token) {
-      return NextResponse.json({ error: "Authentication required to merge cart" }, { status: 401 });
+      return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
     }
 
-    const body = await request.json().catch(() => ({}));
-    const customerCartId = body.customerCartId || cookieStore.get("saleor_cart_id")?.value;
-    const guestCartId = body.guestCartId;
+    const body = await request.json();
+    const items: any[] = Array.isArray(body.items) ? body.items : [];
 
-    if (!guestCartId) {
-      return NextResponse.json({ error: "guestCartId is required" }, { status: 400 });
+    let latestCart: any = null;
+    for (const item of items) {
+      const productId = item.productId || item.product_id || item.id;
+      if (!productId) continue;
+
+      const customerInputs: Record<string, any> = {};
+      if (Array.isArray(item.uploadedPhotos)) {
+        item.uploadedPhotos.forEach((p: any, idx: number) => {
+          const key = p.fieldKey || `item_${idx + 1}`;
+          const val = p.fileUrl || p.name;
+          if (val) customerInputs[key] = val;
+        });
+      }
+
+      const res = await apiFetch<any>("/api/v1/cart/items", {
+        method: "POST",
+        token,
+        body: JSON.stringify({
+          product_id: productId,
+          quantity: Number(item.quantity || 1),
+          ...(Object.keys(customerInputs).length > 0 ? { customer_inputs: customerInputs } : {}),
+        }),
+      });
+
+      if (res.ok && res.data) {
+        latestCart = res.data;
+      }
     }
 
-    if (!customerCartId || customerCartId === guestCartId) {
-      // If customer doesn't have a separate cart, the guest cart is their active cart
-      cookieStore.set("saleor_cart_id", guestCartId, { path: "/", maxAge: 60 * 60 * 24 * 30 });
-      return NextResponse.json({ success: true, cartId: guestCartId });
-    }
-
-    const mergeResult = await mergeGuestCartREST(customerCartId, guestCartId, token);
-    return NextResponse.json({
-      success: true,
-      message: mergeResult?.message || "Cart merged successfully",
-      cartId: customerCartId,
-    });
-  } catch (error: any) {
-    console.error("POST /api/cart/merge error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ success: true, cart: latestCart });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to merge guest cart";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

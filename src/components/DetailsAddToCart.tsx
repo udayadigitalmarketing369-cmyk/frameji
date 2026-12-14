@@ -6,6 +6,7 @@ import styles from "./DetailsAddToCart.module.css";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
 import type { UploadedPhoto } from "./PhotoUploader";
+import type { CustomerInputFieldSchema } from "@/data/products";
 
 interface DetailsAddToCartProps {
   id: string;
@@ -18,6 +19,8 @@ interface DetailsAddToCartProps {
   color: string;
   uploadedPhotos?: UploadedPhoto[];
   minPhotosRequired?: number;
+  customerInputs?: Record<string, string>;
+  customerInputSchema?: Record<string, CustomerInputFieldSchema>;
 }
 
 export default function DetailsAddToCart({
@@ -31,6 +34,8 @@ export default function DetailsAddToCart({
   color,
   uploadedPhotos = [],
   minPhotosRequired = 0,
+  customerInputs = {},
+  customerInputSchema,
 }: DetailsAddToCartProps) {
   const { cartItems, addToCart, updateQuantity } = useCart();
   const { showToast } = useToast();
@@ -41,7 +46,14 @@ export default function DetailsAddToCart({
 
   const handleIncrement = () => {
     if (quantity === 0) {
-      if (minPhotosRequired > 0 && uploadedPhotos.length < minPhotosRequired) {
+      if (customerInputSchema && Object.keys(customerInputSchema).length > 0) {
+        for (const [key, cfg] of Object.entries(customerInputSchema)) {
+          if (cfg?.required && !customerInputs[key]?.trim()) {
+            showToast(`Please provide "${cfg.label || key}" before adding to cart.`, "warning");
+            return;
+          }
+        }
+      } else if (minPhotosRequired > 0 && uploadedPhotos.length < minPhotosRequired) {
         showToast(
           `Please upload at least ${minPhotosRequired} photo${minPhotosRequired === 1 ? "" : "s"} (max 2MB each) before adding to cart.`,
           "warning"
@@ -59,6 +71,7 @@ export default function DetailsAddToCart({
         size,
         color,
         uploadedPhotos,
+        customerInputs,
       });
       showToast(`${name} added to cart!`, "success");
     } else {

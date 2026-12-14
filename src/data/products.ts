@@ -6,11 +6,22 @@ export interface ProductVariant {
   name: string;
   price: string;
   numericPrice: number;
+  compareAtPrice?: string;
+  numericCompareAtPrice?: number;
   sizes: string[];
   colors: string[];
   image?: string;
   sku?: string;
   packSize?: number;
+}
+
+export interface CustomerInputFieldSchema {
+  type: "text" | "image" | "video" | "file" | string;
+  label: string;
+  required?: boolean;
+  max_length?: number;
+  max_upload_size_mb?: number;
+  allowed_extensions?: string[];
 }
 
 export interface ProductBrand {
@@ -33,6 +44,7 @@ export interface PhotoRequirement {
   maxFileSizeMB: number;
   acceptedFormats: string[];
   label: string;
+  fieldKeys?: string[];
 }
 
 export interface Product {
@@ -42,6 +54,8 @@ export interface Product {
   description: string;
   price: string;
   numericPrice: number;
+  compareAtPrice?: string;
+  numericCompareAtPrice?: number;
   image: string;
   isLiked?: boolean;
   rating: number;
@@ -59,6 +73,7 @@ export interface Product {
   slug?: string;
   brand?: ProductBrand;
   attributes?: ProductAttributes;
+  customerInputSchema?: Record<string, CustomerInputFieldSchema>;
 }
 
 export interface LocalCategory {

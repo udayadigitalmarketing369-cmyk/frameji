@@ -1,4 +1,5 @@
-import { Product, PRODUCTS, LOCAL_CATEGORIES } from "@/data/products";
+import { Product, PhotoRequirement } from "@/data/products";
+import { apiFetch, resolveApiFileUrl } from "@/services/apiClient";
 import { Console } from "console";
 
 const API_URL = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_SALEOR_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
@@ -283,33 +284,128 @@ export async function fetchSaleorGraphQL(query: string, variables: Record<string
   }
 }
 
-// Fetches list of products from local JSON catalog
-export async function getProducts(first = 24): Promise<Product[]> {
-  return PRODUCTS.slice(0, first);
+function mapV1ProductToProduct(node: any): Product {
+  const numericPrice = parseFloat(node.price ?? "0") || 0;
+  const rawCompareAt = parseFloat(node.compare_at_price ?? "0") || 0;
+  const numericCompareAtPrice = rawCompareAt > numericPrice ? rawCompareAt : undefined;
+  const currency = node.currency || "INR";
+  const currencySymbol =
+    process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || (currency === "INR" ? "₹" : `${currency} `);
+  const price = `${currencySymbol}${numericPrice.toFixed(2)}`;
+  const compareAtPrice = numericCompareAtPrice
+    ? `${currencySymbol}${numericCompareAtPrice.toFixed(2)}`
+    : undefined;
+
+  const images: string[] = Array.isArray(node.images)
+    ? node.images.filter(Boolean).map((img: string) => resolveApiFileUrl(img))
+    : [];
+  const image = images[0] || "";
+
+  const attrs = node.attributes || {};
+  const colors: string[] = Array.isArray(attrs.colors)
+    ? attrs.colors
+    : attrs.color
+    ? [String(attrs.color)]
+    : [];
+  const sizes: string[] = Array.isArray(attrs.sizes)
+    ? attrs.sizes
+    : attrs.size
+    ? [String(attrs.size)]
+    : [];
+
+  // Derive photoRequirement from backend customer_input_schema if present
+  const schema = node.customer_input_schema || {};
+  const imageFieldEntries = Object.entries(schema).filter(
+    ([, cfg]: [string, any]) => cfg && cfg.type === "image"
+  );
+
+  let photoRequirement: PhotoRequirement | undefined;
+  if (imageFieldEntries.length > 0) {
+    const requiredCount = imageFieldEntries.filter(([, cfg]: [string, any]) => cfg.required).length;
+    const maxPhotos = imageFieldEntries.length;
+    const minPhotos = requiredCount > 0 ? requiredCount : 1;
+    const maxFileSizeMB = Number((imageFieldEntries[0][1] as any)?.max_upload_size_mb || 2);
+    const allowedExt: string[] = (imageFieldEntries[0][1] as any)?.allowed_extensions || ["png", "jpeg", "jpg", "webp"];
+    const acceptedFormats = allowedExt.map((ext) =>
+      ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`
+    );
+
+    photoRequirement = {
+      mode: maxPhotos > 1 ? "multiple" : "single",
+      minPhotos,
+      maxPhotos,
+      maxFileSizeMB,
+      acceptedFormats: Array.from(new Set(acceptedFormats)),
+      label:
+        maxPhotos === 1
+          ? `Upload 1 photo (max ${maxFileSizeMB}MB)`
+          : minPhotos === maxPhotos
+          ? `Upload ${maxPhotos} photos (max ${maxFileSizeMB}MB each)`
+          : `Upload ${minPhotos} to ${maxPhotos} photos (max ${maxFileSizeMB}MB each)`,
+      fieldKeys: imageFieldEntries.map(([key]) => key),
+    };
+  }
+
+  return {
+    id: node.id,
+    code: node.sku,
+    name: node.name,
+    slug: node.slug,
+    subtitle: attrs.subtitle || (node.sku ? `SKU: ${node.sku}` : ""),
+    description: node.description || "",
+    price,
+    numericPrice,
+    compareAtPrice,
+    numericCompareAtPrice,
+    image,
+    images,
+    rating: Number(attrs.rating || 4.8),
+    reviewsCount: Number(attrs.reviews_count || 0),
+    colors,
+    sizes,
+    limited: Boolean(attrs.limited),
+    category: node.category_id || attrs.category || "",
+    categories: node.category_id ? [node.category_id] : [],
+    frameType:
+      attrs.frame_type === "collage" || (photoRequirement && photoRequirement.maxPhotos > 1)
+        ? "collage"
+        : "single",
+    photoRequirement,
+    customerInputSchema: schema,
+    attributes: attrs,
+  };
 }
 
-// Fetches single product details by ID, code, or slug from local JSON catalog
+// Fetches list of products strictly from GET /api/v1/products
+export async function getProducts(first = 24): Promise<Product[]> {
+  const pageSize = Math.min(Math.max(1, first), 100);
+  const res = await apiFetch<{ items?: any[] } | any[]>(
+    `/api/v1/products?page=1&page_size=${pageSize}&is_active=true`
+  );
+  if (!res.ok || !res.data) return [];
+  const items = Array.isArray(res.data) ? res.data : res.data.items || [];
+  return items.map(mapV1ProductToProduct);
+}
+
+// Fetches single product details strictly from GET /api/v1/products/{id}
 export async function getProductById(id: string): Promise<Product | null> {
   const decodedId = decodeURIComponent(id);
-  const normalizedId = decodedId.trim().toLowerCase();
+  const res = await apiFetch<any>(`/api/v1/products/${encodeURIComponent(decodedId)}`);
+  if (res.ok && res.data && res.data.id) {
+    return mapV1ProductToProduct(res.data);
+  }
 
-  const match = PRODUCTS.find(
-    (p) =>
-      p.id === decodedId ||
-      p.id === id ||
-      p.id.toLowerCase() === normalizedId ||
-      (p.code && p.code.toLowerCase() === normalizedId) ||
-      (p.slug && p.slug.toLowerCase() === normalizedId) ||
-      p.variants?.some(
-        (v) =>
-          v.id === decodedId ||
-          v.id === id ||
-          (v.sku && v.sku.toLowerCase() === normalizedId)
-      )
+  // Fallback lookup by slug/sku from paginated list
+  const list = await getProducts(100);
+  const normalized = decodedId.trim().toLowerCase();
+  return (
+    list.find(
+      (p) =>
+        p.id.toLowerCase() === normalized ||
+        (p.slug && p.slug.toLowerCase() === normalized) ||
+        (p.code && p.code.toLowerCase() === normalized)
+    ) || null
   );
-  if (match) return match;
-
-  return null;
 }
 
 
@@ -323,12 +419,15 @@ export interface SaleorCategory {
 }
 
 export async function getCategories(first = 24): Promise<SaleorCategory[]> {
-  return LOCAL_CATEGORIES.slice(0, first).map((cat) => ({
+  const res = await apiFetch<any[]>(`/api/v1/categories?is_active=true`);
+  if (!res.ok || !Array.isArray(res.data)) return [];
+  return res.data.slice(0, first).map((cat: any) => ({
     id: cat.id,
     name: cat.name,
     slug: cat.slug,
-    emoji: cat.emoji || "🖼️",
-    status: cat.status || "active",
+    emoji: "🖼️",
+    icon: cat.image_url ? resolveApiFileUrl(cat.image_url) : undefined,
+    status: cat.is_active ? "active" : "inactive",
   }));
 }
 

@@ -1,21 +1,36 @@
 import { NextResponse } from "next/server";
-import { requestOtp } from "@/services/saleor";
+import { apiFetch } from "@/services/apiClient";
 
 export async function POST(request: Request) {
   try {
-    const { phone } = await request.json();
+    const { phone, purpose = "login" } = await request.json();
     if (!phone) {
       return NextResponse.json({ error: "Phone number is required" }, { status: 400 });
     }
 
-    const result = await requestOtp(phone);
-    if (!result.success) {
-      return NextResponse.json({ error: result.error || "Failed to request OTP" }, { status: 400 });
+    const res = await apiFetch<{ message: string; expires_in_seconds: number; debug_otp?: string | null }>(
+      "/api/v1/auth/otp/request",
+      {
+        method: "POST",
+        body: JSON.stringify({ phone, purpose }),
+      }
+    );
+
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: res.error || "Failed to request OTP" },
+        { status: res.status || 400 }
+      );
     }
 
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error("API /api/auth/otp/request error:", error);
-    return NextResponse.json({ error: error.message || "Failed to request OTP" }, { status: 500 });
+    return NextResponse.json({
+      success: true,
+      message: res.data?.message || "OTP sent successfully",
+      expires_in_seconds: res.data?.expires_in_seconds,
+      debug_otp: res.data?.debug_otp ?? undefined,
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to request OTP";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

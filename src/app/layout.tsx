@@ -54,7 +54,7 @@ const fellix = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Frameji — Custom Single & Collage Photo Frames",
+  title: "Frameji.in — Custom Single & Collage Photo Frames",
   description:
     "Shop handcrafted single and collage photo frames in multiple sizes. Upload your favorite photos and frame your memories with Frameji.",
   icons: {

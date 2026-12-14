@@ -1,51 +1,87 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { getValidToken, initiateCheckoutREST } from "@/services/saleor";
+import { apiFetch } from "@/services/apiClient";
+import { getServerAuthToken } from "@/services/serverAuth";
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies();
-    let token: string | null = null;
-
-    const authHeader = request.headers.get("authorization");
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7).trim();
-    } else {
-      token = await getValidToken(cookieStore);
+    const token = await getServerAuthToken(request);
+    if (!token) {
+      return NextResponse.json(
+        { error: "Please sign in to place your order." },
+        { status: 401 }
+      );
     }
 
-    const body = await request.json().catch(() => ({}));
-    const tenantId = body.tenant_id || process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
-    const userId = body.user_id || body.userId || "bea5bb32-5ce6-4d0f-a2f5-977fede3225e";
-    const cartId = body.cart_id || body.cartId || cookieStore.get("saleor_cart_id")?.value;
-    const selectedAddressId = body.selected_address_id || body.selectedAddressId;
-    const couponCode = body.coupon_code || body.couponCode;
-    const shippingCostMinor = body.shipping_cost_minor ?? body.shippingCostMinor;
+    const body = await request.json();
 
-    const data = await initiateCheckoutREST(
-      {
-        user_id: userId,
-        tenant_id: tenantId,
-        cart_id: cartId,
-        selected_address_id: selectedAddressId,
-        coupon_code: couponCode,
-        shipping_cost_minor: shippingCostMinor,
-      },
-      token || undefined
-    );
+    // 1. Create Order from active cart via POST /api/v1/orders
+    const orderPayload: Record<string, any> = {
+      tax_amount: body.tax_amount ?? "0.00",
+      shipping_amount: body.shipping_amount ?? "0.00",
+      discount_amount: body.discount_amount ?? "0.00",
+      ...(body.notes ? { notes: body.notes } : {}),
+    };
+
+    if (body.address_id) {
+      orderPayload.address_id = body.address_id;
+    } else if (body.shipping_address) {
+      orderPayload.shipping_address = body.shipping_address;
+    }
+
+    const orderRes = await apiFetch<any>("/api/v1/orders", {
+      method: "POST",
+      token,
+      body: JSON.stringify(orderPayload),
+    });
+
+    if (!orderRes.ok || !orderRes.data?.id) {
+      return NextResponse.json(
+        { error: orderRes.error || "Failed to create order from cart" },
+        { status: orderRes.status || 400 }
+      );
+    }
+
+    const order = orderRes.data;
+
+    // 2. Initiate Payment via POST /api/v1/payments/initiate
+    const idempotencyKey =
+      body.idempotency_key || `idem_${order.id}_${Date.now()}`;
+
+    const paymentRes = await apiFetch<any>("/api/v1/payments/initiate", {
+      method: "POST",
+      token,
+      body: JSON.stringify({
+        order_id: order.id,
+        provider: body.provider || "razorpay",
+        idempotency_key: idempotencyKey,
+        extra_data: body.extra_data || {},
+      }),
+    });
+
+    if (!paymentRes.ok || !paymentRes.data) {
+      return NextResponse.json(
+        { error: paymentRes.error || "Failed to initiate payment" },
+        { status: paymentRes.status || 400 }
+      );
+    }
+
+    const payment = paymentRes.data;
+    const amountNum = parseFloat(payment.amount ?? order.total_amount ?? "0") || 0;
 
     return NextResponse.json({
       success: true,
-      ...data,
-      order_id: data.order_id,
-      orderId: data.order_id,
-      amount: data.amount,
-      currency: data.currency,
-      key_id: data.key_id,
-      keyId: data.key_id,
+      internal_order_id: order.id,
+      order_number: order.order_number,
+      order_id: payment.provider_payment_id || order.id,
+      payment_id: payment.id,
+      provider: payment.provider,
+      amount: Math.round(amountNum * 100),
+      currency: payment.currency || order.currency || "INR",
+      key_id: payment.extra_data?.key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "",
+      shipping_address: order.shipping_address,
     });
-  } catch (error: any) {
-    console.error("POST /api/checkout/initiate error:", error);
-    return NextResponse.json({ error: error.message || "Failed to initiate checkout" }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to initiate checkout";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -38,92 +38,45 @@ export default function MyOrdersPage() {
   useEffect(() => {
     async function fetchOrders() {
       try {
-        const token = typeof window !== "undefined" ? localStorage.getItem("saleor_auth_access_token") : null;
-        if (!token) {
+        const res = await fetch("/api/orders");
+        if (!res.ok) {
           setLoading(false);
           return;
         }
-
-        const graphqlUrl = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
-        const tenantId = process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
-        const query = `
-          query GetUserOrders {
-            me {
-              orders(first: 50) {
-                edges {
-                  node {
-                    id
-                    created
-                    status
-                    total {
-                      gross {
-                        amount
-                      }
-                    }
-                    lines {
-                      productName
-                      variantName
-                      quantity
-                      thumbnail {
-                        url
-                      }
-                      unitPrice {
-                        gross {
-                          amount
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        `;
-
-        const res = await fetch(graphqlUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Tenant-ID": tenantId,
-            "Authorization": `Bearer ${token}`
-          },
-          body: JSON.stringify({ query })
-        });
         const resData = await res.json();
-        const edges = resData?.data?.me?.orders?.edges || [];
-        const ordersList = edges.map((e: any) => e.node);
+        const ordersList = resData?.orders || [];
 
         const mappedOrders = ordersList.map((order: any): OrderData => {
-          const dateStr = new Date(order.created).toLocaleDateString("en-US", {
+          const dateStr = new Date(order.created_at || Date.now()).toLocaleDateString("en-US", {
             month: "long",
             day: "2-digit",
             year: "numeric",
           });
 
-          // Map Saleor statuses: UNFULFILLED -> In Transit, FULFILLED -> Delivered, CANCELED -> Cancelled
+          const rawStatus = String(order.status || "pending").toLowerCase();
           let status: "In Transit" | "Delivered" | "Cancelled" = "In Transit";
           let statusMessage = "Order is processing and preparing for shipping";
           let actionText = "Track Order";
 
-          if (order.status === "FULFILLED") {
+          if (rawStatus === "delivered") {
             status = "Delivered";
             statusMessage = "Order successfully delivered to destination";
             actionText = "Write Review";
-          } else if (order.status === "CANCELED") {
+          } else if (rawStatus === "cancelled" || rawStatus === "refunded") {
             status = "Cancelled";
-            statusMessage = "Order was cancelled";
+            statusMessage = rawStatus === "refunded" ? "Order was refunded" : "Order was cancelled";
             actionText = "Contact Support";
           }
 
-          const items = (order.lines || []).map((line: any): OrderItem => ({
-            name: line.productName || "Product Item",
-            price: `${CURRENCY_SYMBOL}${(line.unitPrice?.gross?.amount || 0).toFixed(2)}`,
-            image: line.thumbnail?.url || "",
-            size: line.variantName || "Standard",
-            quantity: line.quantity || 1
+          const items = (order.items || []).map((line: any): OrderItem => ({
+            name: line.product_name || "Photo Frame",
+            price: `${CURRENCY_SYMBOL}${(parseFloat(line.unit_price ?? "0") || 0).toFixed(2)}`,
+            image: "",
+            size: line.sku || "Standard",
+            quantity: line.quantity || 1,
           }));
 
-          const total = `${CURRENCY_SYMBOL}${(order.total?.gross?.amount || 0).toFixed(2)}`;
+          const total = `${CURRENCY_SYMBOL}${(parseFloat(order.total_amount ?? "0") || 0).toFixed(2)}`;
 
           return {
             id: order.id,

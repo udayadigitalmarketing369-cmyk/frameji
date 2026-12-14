@@ -53,7 +53,10 @@ export default function ProductCard({ product, hoverStyle }: ProductCardProps) {
     e.stopPropagation();
     e.preventDefault();
     if (quantity === 0) {
-      if (product.photoRequirement && product.photoRequirement.minPhotos > 0) {
+      if (
+        (product.photoRequirement && product.photoRequirement.minPhotos > 0) ||
+        (product.customerInputSchema && Object.keys(product.customerInputSchema).length > 0)
+      ) {
         router.push(`/product/${product.id}`);
         return;
       }
@@ -127,7 +130,12 @@ export default function ProductCard({ product, hoverStyle }: ProductCardProps) {
           <div className={styles.info}>
             <h3 className={styles.title}>{product.name}</h3>
             <p className={styles.subtitle}>{product.subtitle}</p>
-            <span className={styles.price}>{product.price}</span>
+            <div className={styles.priceRow}>
+              <span className={styles.price}>{product.price}</span>
+              {product.compareAtPrice && (
+                <span className={styles.comparePrice}>{product.compareAtPrice}</span>
+              )}
+            </div>
           </div>
         </div>
       </Link>

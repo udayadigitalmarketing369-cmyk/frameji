@@ -29,7 +29,6 @@ export default function CouponsPage() {
   useEffect(() => {
     const fetchCoupons = async () => {
       try {
-        // 1. Try local REST endpoint /api/coupons
         const res = await fetch("/api/coupons");
         if (res.ok) {
           const data = await res.json();
@@ -67,64 +66,7 @@ export default function CouponsPage() {
           }
         }
       } catch (e) {
-        console.warn("REST coupon fetch failed, trying GraphQL fallback:", e);
-      }
-
-      // 2. Fallback to GraphQL query GetVouchers
-      try {
-        const graphqlUrl = process.env.NEXT_PUBLIC_GRAPHQL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/graphql";
-        const tenantId = process.env.NEXT_PUBLIC_TENANT_ID || "8b195902-5805-41dc-9525-0fd490c0c4f7";
-        const query = `
-          query GetVouchers {
-            vouchers(first: 20) {
-              edges {
-                node {
-                  id
-                  name
-                  code
-                  discountValueType
-                  discountValue
-                  startDate
-                  endDate
-                }
-              }
-            }
-          }
-        `;
-
-        const gqlRes = await fetch(graphqlUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Tenant-ID": tenantId,
-          },
-          body: JSON.stringify({ query }),
-        });
-        const resData = await gqlRes.json();
-        const edges = resData?.data?.vouchers?.edges || [];
-        if (edges.length > 0) {
-          const mapped = edges.map((e: any) => {
-            const v = e.node;
-            const expiryDate = v.endDate
-              ? new Date(v.endDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-              : "No Expiry";
-            const valueText = v.discountValueType === "PERCENTAGE"
-              ? `${v.discountValue}% OFF`
-              : `${CURRENCY_SYMBOL}${v.discountValue} OFF`;
-
-            return {
-              code: v.code,
-              value: valueText,
-              title: v.name || v.code,
-              description: `Get ${valueText} on your order!`,
-              expiry: `Expires: ${expiryDate}`,
-            };
-          });
-          setCoupons(mapped);
-          return;
-        }
-      } catch (err) {
-        console.error("Failed to fetch vouchers via GraphQL:", err);
+        console.warn("Coupon fetch failed:", e);
       }
 
       setCoupons([]);

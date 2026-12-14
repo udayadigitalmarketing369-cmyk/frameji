@@ -11,9 +11,12 @@ export interface UploadedPhoto {
   size: number;
   type: string;
   dataUrl: string;
+  fileUrl?: string;
+  fieldKey?: string;
 }
 
 interface PhotoUploaderProps {
+  productId?: string;
   frameType?: "single" | "collage";
   requirement: PhotoRequirement;
   photos: UploadedPhoto[];
@@ -36,6 +39,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 export default function PhotoUploader({
+  productId,
   frameType = "single",
   requirement,
   photos,
@@ -43,7 +47,37 @@ export default function PhotoUploader({
 }: PhotoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const uploadToBackendIfAuthed = async (
+    file: File,
+    slotIndex: number
+  ): Promise<{ fileUrl?: string; fieldKey?: string }> => {
+    const fieldKey =
+      requirement.fieldKeys?.[slotIndex] ||
+      requirement.fieldKeys?.[0] ||
+      `item_${slotIndex + 1}`;
+    if (!productId) return { fieldKey };
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(
+        `/api/products/${encodeURIComponent(productId)}/upload/${encodeURIComponent(fieldKey)}`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        return { fileUrl: data.file_url, fieldKey: data.field_key || fieldKey };
+      }
+    } catch {
+      // Guest or offline fallback: keep local dataUrl
+    }
+    return { fieldKey };
+  };
 
   const maxBytes = (requirement.maxFileSizeMB || 2) * 1024 * 1024;
   const isMultiple = requirement.mode === "multiple" || requirement.maxPhotos > 1;
@@ -79,10 +113,14 @@ export default function PhotoUploader({
     }
 
     try {
+      setIsUploading(true);
       if (!isMultiple) {
         // Single photo mode: take the first valid file and replace
         const file = validFiles[0];
-        const dataUrl = await readFileAsDataUrl(file);
+        const [dataUrl, uploaded] = await Promise.all([
+          readFileAsDataUrl(file),
+          uploadToBackendIfAuthed(file, 0),
+        ]);
         onChange([
           {
             id: `photo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -90,6 +128,8 @@ export default function PhotoUploader({
             size: file.size,
             type: file.type,
             dataUrl,
+            fileUrl: uploaded.fileUrl,
+            fieldKey: uploaded.fieldKey,
           },
         ]);
         if (errors.length > 0) setErrorMsg(errors.join(" "));
@@ -111,13 +151,21 @@ export default function PhotoUploader({
       }
 
       const newPhotos: UploadedPhoto[] = await Promise.all(
-        filesToRead.map(async (file) => ({
-          id: `photo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          name: file.name,
-          size: file.size,
-          type: file.type,
-          dataUrl: await readFileAsDataUrl(file),
-        }))
+        filesToRead.map(async (file, idx) => {
+          const [dataUrl, uploaded] = await Promise.all([
+            readFileAsDataUrl(file),
+            uploadToBackendIfAuthed(file, photos.length + idx),
+          ]);
+          return {
+            id: `photo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            dataUrl,
+            fileUrl: uploaded.fileUrl,
+            fieldKey: uploaded.fieldKey,
+          };
+        })
       );
 
       onChange([...photos, ...newPhotos]);
@@ -125,6 +173,8 @@ export default function PhotoUploader({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Could not process selected photo(s).";
       setErrorMsg(message);
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -184,7 +234,9 @@ export default function PhotoUploader({
       >
         <Upload size={20} strokeWidth={2} />
         <span className={styles.dropzoneTitle}>
-          {isFull
+          {isUploading
+            ? "Uploading photo(s)..."
+            : isFull
             ? `All ${requirement.maxPhotos} photo slots filled`
             : isMultiple
             ? "Click or drag & drop photos here"
