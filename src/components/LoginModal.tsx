@@ -2,12 +2,14 @@
 
 import React, { useState } from "react";
 import { useCart } from "@/context/CartContext";
+import { useBranding } from "@/context/BrandingContext";
 import { X, Phone, User, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import styles from "./LoginModal.module.css";
 
 export default function LoginModal() {
   const { isLoginModalOpen, setLoginModalOpen, login } = useCart();
+  const branding = useBranding();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [fullName, setFullName] = useState("");
   const [error, setError] = useState("");
@@ -114,15 +116,19 @@ export default function LoginModal() {
 
         {/* Title and Logo */}
         <div className={styles.header}>
-          <div>
-            <img
-              src="/logo/logo.png"
-              alt="Frameji.in"
-              width={100}
-              height={25}
-              style={{ objectFit: "contain" }}
-            />
-          </div>
+          {branding.logo_url ? (
+            <div>
+              <img
+                src={branding.logo_url}
+                alt={branding.logo_alt || branding.brand_name || "Logo"}
+                width={100}
+                height={25}
+                style={{ objectFit: "contain" }}
+              />
+            </div>
+          ) : branding.brand_name ? (
+            <h3 className={styles.title}>{branding.brand_name}</h3>
+          ) : null}
           <br />
           <p className={styles.subtitle}>
             Enter your mobile number to sign in or create an account

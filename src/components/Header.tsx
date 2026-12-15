@@ -6,11 +6,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShoppingBag, Bell, User } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { useBranding } from "@/context/BrandingContext";
 import styles from "./Header.module.css";
 
 export default function Header() {
   const router = useRouter();
-  const { cartCount, setSidebarOpen, isLoggedIn, user, setLoginModalOpen } = useCart();
+  const { cartCount, setSidebarOpen, isLoggedIn, setLoginModalOpen } = useCart();
+  const branding = useBranding();
 
   const handleCartClick = () => {
     if (window.innerWidth < 768) {
@@ -31,16 +33,19 @@ export default function Header() {
   return (
     <header className={styles.header}>
       <div className={styles.leftGroup}>
-        <Link href="/" className={styles.brandLink} aria-label="Frameji Home">
-          <Image
-            src="/logo/logo.png"
-            alt="Frameji Logo"
-            width={120}
-            height={36}
-            className={styles.brandLogo}
-            priority
-          />
-          {/* <span className={styles.brandName}>Frameji</span> */}
+        <Link href="/" className={styles.brandLink} aria-label={branding.logo_alt || branding.brand_name || "Home"}>
+          {branding.logo_url ? (
+            <Image
+              src={branding.logo_url}
+              alt={branding.logo_alt || branding.brand_name || "Logo"}
+              width={120}
+              height={36}
+              className={styles.brandLogo}
+              priority
+            />
+          ) : (
+            <span className={styles.brandName}>{branding.brand_name || branding.logo_alt}</span>
+          )}
         </Link>
       </div>
       <div className={styles.actionsContainer}>

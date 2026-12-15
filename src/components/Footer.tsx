@@ -3,21 +3,31 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useBranding } from "@/context/BrandingContext";
 import styles from "./Footer.module.css";
 
 export default function Footer() {
+  const branding = useBranding();
   return (
     <footer className={styles.footer}>
       <div className={styles.container}>
         {/* Brand Column */}
         <div className={styles.brandCol}>
-          <div >
-            <Image src="/logo/logo.png" alt="Frameji Logo" width={100} height={25} />
-          </div>
-          {/* <h4 className={styles.brandTitle}>Frameji</h4> */}
-          <p className={styles.tagline}>
-            Custom handcrafted single and collage photo frames in curated sizes. Upload your memories and let us frame them beautifully.
-          </p>
+          {branding.logo_url ? (
+            <div>
+              <Image
+                src={branding.logo_url}
+                alt={branding.logo_alt || branding.brand_name || "Store Logo"}
+                width={100}
+                height={25}
+              />
+            </div>
+          ) : branding.brand_name ? (
+            <h4 className={styles.brandTitle}>{branding.brand_name}</h4>
+          ) : null}
+          {branding.brand_description && (
+            <p className={styles.tagline}>{branding.brand_description}</p>
+          )}
         </div>
 
         {/* Link Column 1: Shop */}
@@ -26,24 +36,24 @@ export default function Footer() {
           <ul className={styles.linkList}>
             <li>
               <Link href="/" className={styles.link}>
-                Home Catalog
+                Home
               </Link>
             </li>
             <li>
-              <Link href="/products-v2" className={styles.link}>
+              <Link href="/products" className={styles.link}>
                 Explore Products
               </Link>
             </li>
             <li>
-              <Link href="/categories-v2" className={styles.link}>
-                Categories V2
+              <Link href="/categories" className={styles.link}>
+                Categories
               </Link>
             </li>
-            <li>
+            {/* <li>
               <Link href="/coupons" className={styles.link}>
                 Promo Tickets
               </Link>
-            </li>
+            </li> */}
           </ul>
         </div>
 
@@ -68,31 +78,35 @@ export default function Footer() {
         <div className={styles.linkCol}>
           <span className={styles.colTitle}>Contact Us</span>
           <ul className={styles.contactList}>
-            <li>
-              <span className={styles.contactLabel}>Email:</span>
-              <a href="mailto:hello@frameji.in" className={styles.contactValue}>
-                hello@frameji.in
-              </a>
-            </li>
-            <li>
-              <span className={styles.contactLabel}>Phone:</span>
-              <a href="tel:+919944522104" className={styles.contactValue}>
-                +91 99445 22104
-              </a>
-            </li>
-            <li>
-              <span className={styles.contactLabel}>Store Address:</span>
-              <span className={styles.contactValue}>
-                RR Complex, 7/147, Kalangani PO, Namakkal, Tamil Nadu 637014
-              </span>
-            </li>
+            {branding.contact_email && (
+              <li>
+                <span className={styles.contactLabel}>Email:</span>
+                <a href={`mailto:${branding.contact_email}`} className={styles.contactValue}>
+                  {branding.contact_email}
+                </a>
+              </li>
+            )}
+            {branding.contact_phone && (
+              <li>
+                <span className={styles.contactLabel}>Phone:</span>
+                <a href={`tel:${branding.contact_phone}`} className={styles.contactValue}>
+                  {branding.contact_phone}
+                </a>
+              </li>
+            )}
+            {branding.address && (
+              <li>
+                <span className={styles.contactLabel}>Store Address:</span>
+                <span className={styles.contactValue}>{branding.address}</span>
+              </li>
+            )}
           </ul>
         </div>
       </div>
 
       <div className={styles.bottomRow}>
         <span className={styles.copyright}>
-          © {new Date().getFullYear()} Frameji.in. All rights reserved.
+          © {new Date().getFullYear()} {branding.brand_name || branding.logo_alt}. All rights reserved.
         </span>
       </div>
     </footer>

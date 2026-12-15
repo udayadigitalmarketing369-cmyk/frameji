@@ -8,6 +8,7 @@ import { Plus, Minus, Lock, ArrowLeft, Tag, AlertCircle, ShoppingBag } from "luc
 import type { ParsedMetaItem } from "@/app/checkout/page";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
+import { useBranding } from "@/context/BrandingContext";
 import { CURRENCY_SYMBOL } from "@/utils/currency";
 import styles from "./BuyNowLanding.module.css";
 
@@ -27,6 +28,7 @@ export default function MetaCheckoutClient({
   const router = useRouter();
   const { user, cartItems, clearCart, applyCoupon, appliedCoupon, discountAmount } = useCart();
   const { showToast, showDialog } = useToast();
+  const branding = useBranding();
 
   const [items, setItems] = useState<ParsedMetaItem[]>(() => {
     if (hasProductsParam) return initialItems;
@@ -240,13 +242,19 @@ export default function MetaCheckoutClient({
             <span className={styles.backCircle}>
               <ArrowLeft size={16} />
             </span>
-            <img
-              src="/logo/logo.png"
-              alt="Frameji.in"
-              width={96}
-              height={28}
-              style={{ objectFit: "contain" }}
-            />
+            {branding.logo_url ? (
+              <img
+                src={branding.logo_url}
+                alt={branding.logo_alt || branding.brand_name || "Logo"}
+                width={96}
+                height={28}
+                style={{ objectFit: "contain" }}
+              />
+            ) : (
+              <span style={{ fontWeight: 800, fontSize: 16 }}>
+                {branding.brand_name || branding.logo_alt}
+              </span>
+            )}
           </Link>
           <span className={styles.securePill}>
             <Lock size={12} />

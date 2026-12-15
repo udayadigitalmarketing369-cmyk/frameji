@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { ToastProvider } from "@/context/ToastContext";
 import { CartProvider } from "@/context/CartContext";
+import { BrandingProvider } from "@/context/BrandingContext";
+import { getTenantInfo } from "@/services/branding";
 import CartSidebar from "@/components/CartSidebar";
 import LoginModal from "@/components/LoginModal";
 import Footer from "@/components/Footer";
@@ -53,38 +55,47 @@ const fellix = localFont({
   variable: "--font-fellix",
 });
 
-export const metadata: Metadata = {
-  title: "Frameji.in — Custom Single & Collage Photo Frames",
-  description:
-    "Shop handcrafted single and collage photo frames in multiple sizes. Upload your favorite photos and frame your memories with Frameji.",
-  icons: {
-    icon: [
-      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
-      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
-    ],
-    apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
-    ],
-  },
-  manifest: "/site.webmanifest",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const info = await getTenantInfo();
+  const iconList = [
+    ...(info.favicon_32_url ? [{ url: info.favicon_32_url, sizes: "32x32", type: "image/png" }] : []),
+    ...(info.favicon_16_url ? [{ url: info.favicon_16_url, sizes: "16x16", type: "image/png" }] : []),
+  ];
 
-export default function RootLayout({
+  return {
+    title: info.logo_alt || info.brand_name || undefined,
+    description: info.brand_description || undefined,
+    icons: {
+      ...(iconList.length > 0 ? { icon: iconList } : {}),
+      ...(info.favicon_ico_url ? { shortcut: [{ url: info.favicon_ico_url }] } : {}),
+      ...(info.apple_touch_icon_url
+        ? { apple: [{ url: info.apple_touch_icon_url, sizes: "180x180", type: "image/png" }] }
+        : {}),
+    },
+    manifest: info.webmanifest_url || undefined,
+  };
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const tenantInfo = await getTenantInfo();
+
   return (
     <html lang="en" className={fellix.variable}>
       <body>
-        <ToastProvider>
-          <CartProvider>
-            {children}
-            <CartSidebar />
-            <LoginModal />
-            <Footer />
-          </CartProvider>
-        </ToastProvider>
+        <BrandingProvider initialBranding={tenantInfo}>
+          <ToastProvider>
+            <CartProvider>
+              {children}
+              <CartSidebar />
+              <LoginModal />
+              <Footer />
+            </CartProvider>
+          </ToastProvider>
+        </BrandingProvider>
       </body>
     </html>
   );

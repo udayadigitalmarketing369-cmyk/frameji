@@ -7,11 +7,15 @@ import CategorySlider from "@/components/CategorySlider";
 import ProductGrid from "@/components/ProductGrid";
 import BottomNav from "@/components/BottomNav";
 import { getProducts, getCategories } from "@/services/saleor";
+import { getTenantBanner } from "@/services/branding";
 import styles from "./page.module.css";
 
 export default async function Home() {
-  const products = await getProducts(12);
-  const categories = await getCategories(20);
+  const [products, categories, banner] = await Promise.all([
+    getProducts(12),
+    getCategories(20),
+    getTenantBanner(),
+  ]);
 
   return (
     <MobileContainer>
@@ -27,7 +31,7 @@ export default async function Home() {
             </div>
           </div>
           <div className={styles.heroRight}>
-            <Banner />
+            <Banner banner={banner} />
           </div>
         </div>
         
