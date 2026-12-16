@@ -23,6 +23,7 @@ export async function POST(request: Request) {
       shipping_amount: body.shipping_amount ?? "0.00",
       discount_amount: body.discount_amount ?? "0.00",
       notes: body.notes ?? null,
+      ...(body.extra_data ? { extra_data: body.extra_data } : {}),
     };
 
     const res = await apiFetch<{

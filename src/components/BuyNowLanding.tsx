@@ -18,6 +18,14 @@ import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
 import { useBranding } from "@/context/BrandingContext";
 import { CURRENCY_SYMBOL } from "@/utils/currency";
+import {
+  generateEventId,
+  getMetaAttribution,
+  trackAddPaymentInfo,
+  trackInitiateCheckout,
+  trackPurchase,
+  trackViewContent,
+} from "@/utils/metaPixel";
 import CustomerInputsSection, {
   CustomerMediaValue,
 } from "@/components/CustomerInputsSection";
@@ -55,6 +63,15 @@ export default function BuyNowLanding({ product }: BuyNowLandingProps) {
   const hasCustomerSchema =
     Boolean(product.customerInputSchema) &&
     Object.keys(product.customerInputSchema || {}).length > 0;
+
+  useEffect(() => {
+    trackViewContent({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      price: product.numericPrice,
+    });
+  }, [product.id, product.name, product.category, product.numericPrice]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -184,6 +201,11 @@ export default function BuyNowLanding({ product }: BuyNowLandingProps) {
     }
 
     setIsProcessing(true);
+    const purchaseEventId = generateEventId("purchase");
+    const pixelItems = [
+      { id: product.id, quantity, item_price: product.numericPrice },
+    ];
+    trackInitiateCheckout({ items: pixelItems, value: subtotal });
     try {
       const res = await fetch("/api/checkout/express", {
         method: "POST",
@@ -203,6 +225,10 @@ export default function BuyNowLanding({ product }: BuyNowLandingProps) {
           tax_amount: "0.00",
           shipping_amount: "0.00",
           discount_amount: "0.00",
+          extra_data: {
+            ...getMetaAttribution(),
+            meta_event_id: purchaseEventId,
+          },
         }),
       });
 
@@ -213,11 +239,20 @@ export default function BuyNowLanding({ product }: BuyNowLandingProps) {
         return;
       }
 
+      trackAddPaymentInfo({ items: pixelItems, value: subtotal });
+
       const finishOrder = () => {
         if (typeof window !== "undefined") {
           sessionStorage.removeItem("frameji_buy_now_item");
         }
         const targetId = orderData.internal_order_id || orderData.order_id;
+        const purchaseOrderId = String(orderData.order_number || targetId);
+        trackPurchase({
+          orderId: purchaseOrderId,
+          items: pixelItems,
+          value: subtotal,
+          eventID: purchaseEventId,
+        });
         showDialog({
           title: "Order Confirmed!",
           message: `Order #${orderData.order_number || targetId} has been placed successfully.`,
@@ -242,7 +277,9 @@ export default function BuyNowLanding({ product }: BuyNowLandingProps) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   payment_id: orderData.payment_id,
+                  razorpay_order_id: response.razorpay_order_id || orderData.order_id,
                   razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
                   succeed: true,
                 }),
               });

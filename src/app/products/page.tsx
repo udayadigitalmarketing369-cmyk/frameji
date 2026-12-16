@@ -8,6 +8,7 @@ import BottomNav from "@/components/BottomNav";
 import { Product } from "@/data/products";
 import { getProducts, getCategories, SaleorCategory } from "@/services/saleor";
 import { Search, Loader2, X } from "lucide-react";
+import { trackSearch } from "@/utils/metaPixel";
 import styles from "./page.module.css";
 
 export default function ExploreProductsPage() {
@@ -45,6 +46,13 @@ export default function ExploreProductsPage() {
 
     loadProducts();
   }, []);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    const t = setTimeout(() => trackSearch(q), 600);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
 
   const matchedCategory = selectedCategory
     ? categories.find(

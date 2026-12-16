@@ -7,6 +7,9 @@ import { getTenantInfo } from "@/services/branding";
 import CartSidebar from "@/components/CartSidebar";
 import LoginModal from "@/components/LoginModal";
 import Footer from "@/components/Footer";
+import MetaPixelProvider from "@/components/MetaPixelProvider";
+import CookieConsent from "@/components/CookieConsent";
+import WhatsAppButton from "@/components/WhatsAppButton";
 import "./globals.css";
 
 const fellix = localFont({
@@ -73,6 +76,13 @@ export async function generateMetadata(): Promise<Metadata> {
         : {}),
     },
     manifest: info.webmanifest_url || undefined,
+    ...(info.meta_domain_verification
+      ? {
+          other: {
+            "facebook-domain-verification": info.meta_domain_verification,
+          },
+        }
+      : {}),
   };
 }
 
@@ -93,6 +103,9 @@ export default async function RootLayout({
               <CartSidebar />
               <LoginModal />
               <Footer />
+              <MetaPixelProvider />
+              <CookieConsent />
+              <WhatsAppButton />
             </CartProvider>
           </ToastProvider>
         </BrandingProvider>

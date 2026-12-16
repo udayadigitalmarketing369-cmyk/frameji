@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useToast } from "@/context/ToastContext";
 import type { UploadedPhoto } from "@/components/PhotoUploader";
+import { trackAddToCart, trackAddToWishlist } from "@/utils/metaPixel";
 
 const LOCAL_CART_KEY = "frameji_local_cart";
 
@@ -335,6 +336,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             }),
           });
           if (res.ok) {
+            trackAddToWishlist({
+              id: productId,
+              name: productName || "Product",
+              price: 0,
+            });
             showToast({
               title: "Saved to Favourites",
               message: `${productName || "Product"} added to your wishlist.`,
@@ -348,6 +354,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             : `/api/favourites/products/${encodeURIComponent(productId)}`;
           const res = await fetch(url, { method: "DELETE" });
           if (res.ok) {
+            trackAddToWishlist({
+              id: productId,
+              name: productName || "Product",
+              price: 0,
+            });
             showToast({
               title: "Removed",
               message: `${productName || "Product"} removed from favourites.`,
@@ -558,6 +569,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setCartItems(nextItems);
     setBackendSubtotal(previousSubtotal + item.numericPrice);
     saveLocalCart(nextItems);
+    trackAddToCart({
+      id: item.productId || item.id,
+      name: item.name,
+      price: item.numericPrice,
+      quantity: 1,
+    });
 
     try {
       const res = await fetch("/api/cart", {

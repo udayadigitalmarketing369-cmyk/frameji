@@ -10,6 +10,13 @@ import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
 import { useBranding } from "@/context/BrandingContext";
 import { CURRENCY_SYMBOL } from "@/utils/currency";
+import {
+  generateEventId,
+  getMetaAttribution,
+  trackAddPaymentInfo,
+  trackInitiateCheckout,
+  trackPurchase,
+} from "@/utils/metaPixel";
 import styles from "./BuyNowLanding.module.css";
 
 interface MetaCheckoutClientProps {
@@ -108,6 +115,13 @@ export default function MetaCheckoutClient({
     }
 
     setIsProcessing(true);
+    const purchaseEventId = generateEventId("purchase");
+    const pixelItems = items.map((it) => ({
+      id: it.product.id,
+      quantity: it.quantity,
+      item_price: it.product.numericPrice,
+    }));
+    trackInitiateCheckout({ items: pixelItems, value: total });
     try {
       const res = await fetch("/api/checkout/express", {
         method: "POST",
@@ -134,6 +148,10 @@ export default function MetaCheckoutClient({
           shipping_amount: "0.00",
           discount_amount: discountAmount.toFixed(2),
           notes: promoCode ? `Coupon: ${promoCode}` : null,
+          extra_data: {
+            ...getMetaAttribution(),
+            meta_event_id: purchaseEventId,
+          },
         }),
       });
 
@@ -144,9 +162,18 @@ export default function MetaCheckoutClient({
         return;
       }
 
+      trackAddPaymentInfo({ items: pixelItems, value: total });
+
       const finishOrder = () => {
         if (!hasProductsParam) clearCart();
         const targetId = orderData.internal_order_id || orderData.order_id;
+        const purchaseOrderId = String(orderData.order_number || targetId);
+        trackPurchase({
+          orderId: purchaseOrderId,
+          items: pixelItems,
+          value: total,
+          eventID: purchaseEventId,
+        });
         showDialog({
           title: "Order Confirmed!",
           message: `Order #${orderData.order_number || targetId} has been placed successfully.`,
@@ -171,7 +198,9 @@ export default function MetaCheckoutClient({
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   payment_id: orderData.payment_id,
+                  razorpay_order_id: response.razorpay_order_id || orderData.order_id,
                   razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
                   succeed: true,
                 }),
               });

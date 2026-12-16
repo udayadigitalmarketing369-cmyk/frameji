@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { useBranding } from "@/context/BrandingContext";
+import { trackCompleteRegistration } from "@/utils/metaPixel";
 import { X, Phone, User, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import styles from "./LoginModal.module.css";
@@ -57,6 +58,8 @@ export default function LoginModal() {
         setError(data.error || "Sign in failed");
         return;
       }
+
+      trackCompleteRegistration("phone");
 
       try {
         const meRes = await fetch("/api/auth/me");

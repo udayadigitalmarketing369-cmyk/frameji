@@ -14,6 +14,7 @@ import CustomerInputsSection, {
 import { Product, ProductVariant, PhotoRequirement } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
+import { trackViewContent } from "@/utils/metaPixel";
 import layoutStyles from "@/app/product/[id]/page.module.css";
 import styles from "./ProductInteractiveSection.module.css";
 
@@ -25,6 +26,15 @@ export default function ProductInteractiveSection({ product }: ProductInteractiv
   const router = useRouter();
   const { cartItems, updateQuantity } = useCart();
   const { showToast } = useToast();
+
+  useEffect(() => {
+    trackViewContent({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      price: product.numericPrice,
+    });
+  }, [product.id, product.name, product.category, product.numericPrice]);
   
 
   const addedVariantsInCart = cartItems.filter(

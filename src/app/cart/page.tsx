@@ -9,6 +9,13 @@ import BottomNav from "@/components/BottomNav";
 import { useCart } from "@/context/CartContext";
 import { useToast } from "@/context/ToastContext";
 import { CURRENCY_SYMBOL } from "@/utils/currency";
+import {
+  generateEventId,
+  getMetaAttribution,
+  trackAddPaymentInfo,
+  trackInitiateCheckout,
+  trackPurchase,
+} from "@/utils/metaPixel";
 import styles from "./page.module.css";
 
 export default function MobileCartPage() {
@@ -92,6 +99,14 @@ export default function MobileCartPage() {
 
     setIsProcessingCheckout(true);
 
+    const purchaseEventId = generateEventId("purchase");
+    const pixelItems = cartItems.map((item) => ({
+      id: item.productId || item.id,
+      quantity: item.quantity,
+      item_price: item.numericPrice,
+    }));
+    trackInitiateCheckout({ items: pixelItems, value: totalAmount });
+
     // 1. Load Razorpay Script
     const isScriptLoaded = await loadRazorpayScript();
     if (!isScriptLoaded) {
@@ -125,6 +140,10 @@ export default function MobileCartPage() {
           provider: "razorpay",
           shipping_amount: shippingCost.toFixed(2),
           discount_amount: discountAmount.toFixed(2),
+          extra_data: {
+            ...getMetaAttribution(),
+            meta_event_id: purchaseEventId,
+          },
         }),
       });
 
@@ -139,6 +158,8 @@ export default function MobileCartPage() {
         setIsProcessingCheckout(false);
         return;
       }
+
+      trackAddPaymentInfo({ items: pixelItems, value: totalAmount });
 
       // 4. Setup Razorpay Checkout parameters using order data
       const options = {
@@ -161,13 +182,22 @@ export default function MobileCartPage() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   payment_id: orderData.payment_id,
+                  razorpay_order_id: response.razorpay_order_id || orderData.order_id,
                   razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
                   succeed: true,
                 }),
               });
             }
 
             clearCart();
+            const finalOrderId = orderData.order_number || orderData.internal_order_id || orderData.order_id;
+            trackPurchase({
+              orderId: String(finalOrderId),
+              items: pixelItems,
+              value: totalAmount,
+              eventID: purchaseEventId,
+            });
             showDialog({
               title: "Payment Successful!",
               message: `Payment ID: ${response.razorpay_payment_id}. Order #${orderData.order_number || orderData.internal_order_id || orderData.order_id} has been placed successfully and is now being processed.`,

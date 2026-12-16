@@ -13,11 +13,34 @@ export interface TenantBranding {
   webmanifest_url: string;
 }
 
+export interface MetaPixelConfig {
+  pixel_id: string;
+  enabled: boolean;
+  script_snippet?: string;
+}
+
+export interface FloatingWidgetConfig {
+  enabled: boolean;
+  number: string;
+  text?: string;
+  position?: "bottom_right" | "bottom_left";
+}
+
+export interface TenantWidgets {
+  whatsapp: FloatingWidgetConfig;
+  call: FloatingWidgetConfig;
+  position: "bottom_right" | "bottom_left";
+}
+
 export interface TenantStoreInfo extends TenantBranding {
   brand_name: string;
   contact_email: string;
   contact_phone: string;
   address: string;
+  currency: string;
+  meta_pixel: MetaPixelConfig;
+  meta_domain_verification: string;
+  widgets: TenantWidgets;
 }
 
 export const EMPTY_TENANT_INFO: TenantStoreInfo = {
@@ -25,6 +48,14 @@ export const EMPTY_TENANT_INFO: TenantStoreInfo = {
   contact_email: "",
   contact_phone: "",
   address: "",
+  currency: "INR",
+  meta_pixel: { pixel_id: "", enabled: false },
+  meta_domain_verification: "",
+  widgets: {
+    whatsapp: { enabled: false, number: "", position: "bottom_right" },
+    call: { enabled: false, number: "", position: "bottom_right" },
+    position: "bottom_right",
+  },
   logo_url: "",
   logo_alt: "",
   brand_description: "",
@@ -58,20 +89,88 @@ function mapBrandingFields(b?: Partial<TenantBranding> | null): TenantBranding {
   };
 }
 
-export async function getTenantInfo(): Promise<TenantStoreInfo> {
-  const res = await apiFetch<any>("/api/v1/tenants/current");
-  if (!res.ok || !res.data) {
-    return EMPTY_TENANT_INFO;
+export async function getTenantMetaPixel(): Promise<MetaPixelConfig | null> {
+  const res = await apiFetch<Partial<MetaPixelConfig>>("/api/v1/tenants/current/meta-pixel");
+  if (!res.ok || !res.data) return null;
+  const pixelId = String(res.data.pixel_id || "").trim();
+  return {
+    pixel_id: pixelId,
+    enabled: Boolean(res.data.enabled && pixelId),
+    script_snippet: res.data.script_snippet || undefined,
+  };
+}
+
+export async function getTenantWidgets(fallbackPhone = ""): Promise<TenantWidgets> {
+  const res = await apiFetch<any>("/api/v1/tenants/current/widgets");
+  if (res.ok && res.data) {
+    const w = res.data;
+    const pos: "bottom_right" | "bottom_left" =
+      w.position === "bottom_left" ? "bottom_left" : "bottom_right";
+    return {
+      position: pos,
+      whatsapp: {
+        enabled: Boolean(w.whatsapp?.enabled ?? w.whatsapp_enabled),
+        number: String(w.whatsapp?.number || w.whatsapp_number || fallbackPhone || ""),
+        text: w.whatsapp?.text || w.whatsapp_text || undefined,
+        position: w.whatsapp?.position === "bottom_left" ? "bottom_left" : pos,
+      },
+      call: {
+        enabled: Boolean(w.call?.enabled ?? w.call_enabled),
+        number: String(w.call?.number || w.call_number || fallbackPhone || ""),
+        position: w.call?.position === "bottom_left" ? "bottom_left" : pos,
+      },
+    };
   }
 
-  const d = res.data;
+  return {
+    position: "bottom_right",
+    whatsapp: {
+      enabled: Boolean(fallbackPhone),
+      number: fallbackPhone,
+      position: "bottom_right",
+    },
+    call: {
+      enabled: Boolean(fallbackPhone),
+      number: fallbackPhone,
+      position: "bottom_right",
+    },
+  };
+}
+
+export async function getTenantInfo(): Promise<TenantStoreInfo> {
+  const [tenantRes, pixelRes] = await Promise.all([
+    apiFetch<any>("/api/v1/tenants/current"),
+    getTenantMetaPixel(),
+  ]);
+  if (!tenantRes.ok || !tenantRes.data) {
+    return {
+      ...EMPTY_TENANT_INFO,
+      ...(pixelRes ? { meta_pixel: pixelRes } : {}),
+    };
+  }
+
+  const d = tenantRes.data;
   const branding = mapBrandingFields(d.branding);
+  const contactPhone = d.contact_phone || "";
+  const widgets = await getTenantWidgets(contactPhone);
+  const fallbackPixel = d.settings?.meta_pixel || {};
+
   return {
     ...branding,
     brand_name: d.brand_name || d.name || "",
     contact_email: d.contact_email || "",
-    contact_phone: d.contact_phone || "",
+    contact_phone: contactPhone,
     address: d.address || "",
+    currency: d.settings?.currency || "INR",
+    meta_pixel: pixelRes || {
+      pixel_id: String(fallbackPixel.pixel_id || "").trim(),
+      enabled: Boolean(fallbackPixel.enabled && fallbackPixel.pixel_id),
+    },
+    meta_domain_verification:
+      d.settings?.meta_domain_verification ||
+      process.env.NEXT_PUBLIC_META_DOMAIN_VERIFICATION ||
+      "",
+    widgets,
   };
 }
 

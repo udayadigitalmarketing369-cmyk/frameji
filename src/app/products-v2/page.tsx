@@ -9,6 +9,7 @@ import { Product } from "@/data/products";
 import { getProducts, getCategories } from "@/services/saleor";
 import { Search, SlidersHorizontal, X, Loader2 } from "lucide-react";
 import { CURRENCY_SYMBOL } from "@/utils/currency";
+import { trackSearch } from "@/utils/metaPixel";
 import styles from "./page.module.css";
 
 const PRICE_RANGES = [
@@ -84,6 +85,13 @@ export default function ProductsV2Page() {
 
     loadData();
   }, []);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    const t = setTimeout(() => trackSearch(q), 600);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
 
   const handlePricePreset = (presetId: string) => {
     setSelectedPriceRange(presetId);
